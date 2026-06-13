@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Conductor — situational awareness across your Claude Code windows</title>
+<meta name="description" content="Ten terminals running Claude Code, no idea which one is stuck or waiting on you. Conductor reads all of them — and lets you reply — from one window. Zero-dependency MCP server, read-only observation, opt-in control with an irreversibility gate." />
+<meta property="og:title" content="Conductor — one window over all your Claude Code windows" />
+<meta property="og:description" content="Conductor reads the trail your agents already write, groups every window by status, and lets you reply — with a gate that stops before anything irreversible." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%8E%BC</text></svg>" />
+<style>
+  :root{
+    --bg:#fbfaf8;
+    --bg-soft:#f4f2ed;
+    --ink:#16140f;
+    --ink-soft:#56514a;
+    --ink-faint:#8b857c;
+    --line:#e7e3da;
+    --line-strong:#d6d1c5;
+    --accent:#4338ca;
+    --accent-soft:#eef0fb;
+    --green:#2f9e44;
+    --green-bg:#eaf6ec;
+    --amber:#c9820a;
+    --amber-bg:#fbf2dd;
+    --red:#c92a2a;
+    --card:#ffffff;
+    --shadow:0 1px 2px rgba(20,18,12,.04), 0 8px 30px rgba(20,18,12,.06);
+    --radius:14px;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono","Menlo",monospace;
+    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);color:var(--ink);font-family:var(--sans);
+    line-height:1.55;-webkit-font-smoothing:antialiased;
+    font-size:17px;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 28px}
+  .accent{color:var(--accent)}
+  .mono{font-family:var(--mono)}
+
+  /* ---------- nav ---------- */
+  nav{
+    position:sticky;top:0;z-index:50;
+    background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:saturate(150%) blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  nav .wrap{display:flex;align-items:center;justify-content:space-between;height:62px}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:18px;letter-spacing:-.01em}
+  .brand .glyph{font-size:20px}
+  .navlinks{display:flex;align-items:center;gap:26px;font-size:15px;color:var(--ink-soft)}
+  .navlinks a:hover{color:var(--ink)}
+  .navlinks .cta{color:var(--accent);font-weight:600}
+  @media(max-width:720px){.navlinks a:not(.cta){display:none}}
+
+  /* ---------- buttons ---------- */
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;
+    padding:12px 20px;border-radius:10px;font-weight:600;font-size:15.5px;
+    border:1px solid transparent;transition:.15s ease;cursor:pointer;white-space:nowrap;
+  }
+  .btn-primary{background:var(--accent);color:#fff;box-shadow:0 1px 2px rgba(67,56,202,.25)}
+  .btn-primary:hover{background:#372fb0;transform:translateY(-1px)}
+  .btn-ghost{background:var(--card);color:var(--ink);border-color:var(--line-strong)}
+  .btn-ghost:hover{border-color:var(--ink-faint);transform:translateY(-1px)}
+
+  /* ---------- hero ---------- */
+  header.hero{padding:84px 0 56px;text-align:center}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:13.5px;font-weight:600;letter-spacing:.02em;
+    color:var(--accent);background:var(--accent-soft);
+    padding:6px 13px;border-radius:999px;margin-bottom:26px;
+  }
+  h1{
+    font-size:clamp(34px,6vw,58px);line-height:1.04;letter-spacing:-.028em;
+    font-weight:700;max-width:14ch;margin:0 auto 22px;
+  }
+  .sub{font-size:clamp(17px,2.2vw,20px);color:var(--ink-soft);max-width:60ch;margin:0 auto 34px}
+  .hero-cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .hero-note{margin-top:18px;font-size:13.5px;color:var(--ink-faint);font-family:var(--mono)}
+
+  /* ---------- terminal / cockpit mock ---------- */
+  .stage{margin:54px auto 0;max-width:920px}
+  .term{
+    background:#fffdf9;border:1px solid var(--line-strong);border-radius:var(--radius);
+    box-shadow:var(--shadow);overflow:hidden;text-align:left;
+  }
+  .term-bar{
+    display:flex;align-items:center;gap:7px;padding:12px 16px;
+    background:var(--bg-soft);border-bottom:1px solid var(--line);
+  }
+  .dot{width:11px;height:11px;border-radius:50%}
+  .dot.r{background:#ef6b62}.dot.y{background:#f4bf4f}.dot.g{background:#5bc46d}
+  .term-title{margin-left:10px;font-family:var(--mono);font-size:12.5px;color:var(--ink-faint)}
+  .term-body{padding:20px 22px;font-family:var(--mono);font-size:13px;line-height:1.5}
+  .grouphdr{
+    display:flex;align-items:center;gap:10px;color:var(--ink-faint);
+    font-size:11.5px;letter-spacing:.08em;font-weight:600;margin:18px 0 12px;
+  }
+  .grouphdr:first-child{margin-top:0}
+  .grouphdr .rule{flex:1;height:1px;background:var(--line)}
+  .scard{
+    border:1px solid var(--line);border-left:3px solid var(--line-strong);
+    border-radius:10px;padding:12px 14px;margin-bottom:11px;background:#fff;
+  }
+  .scard.work{border-left-color:var(--green)}
+  .scard.open{border-left-color:var(--amber)}
+  .scard.gated{border-left-color:var(--red)}
+  .scard-top{display:flex;align-items:center;gap:9px;min-width:0}
+  .pip{width:8px;height:8px;border-radius:50%;flex:none}
+  .pip.g{background:var(--green);box-shadow:0 0 0 3px var(--green-bg)}
+  .pip.a{background:var(--amber);box-shadow:0 0 0 3px var(--amber-bg)}
+  .pip.r{background:var(--red);box-shadow:0 0 0 3px #fbeaea}
+  .scard-title{font-weight:600;color:var(--ink);font-family:var(--sans);font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .scard-meta{margin-left:auto;color:var(--ink-faint);font-size:11.5px;flex:none;align-self:center}
+  .pip{align-self:center}
+  .scard-label{color:var(--accent);font-size:11.5px;margin:5px 0 6px;font-weight:600}
+  .scard-action{color:var(--ink-soft);font-size:12.5px}
+  .scard-action .arrow{color:var(--ink-faint)}
+  .badge{
+    font-family:var(--sans);font-size:10.5px;font-weight:700;letter-spacing:.04em;
+    padding:3px 8px;border-radius:5px;text-transform:uppercase;line-height:1.2;
+    display:inline-block;flex:none;white-space:nowrap;
+  }
+  .badge.managed{background:var(--accent-soft);color:var(--accent)}
+  .badge.b-gate{background:#fbeaea;color:var(--red)}
+  .replybar{
+    display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;padding-top:11px;border-top:1px dashed var(--line)
+  }
+  .chip{
+    font-family:var(--sans);font-size:11.5px;font-weight:600;color:var(--ink-soft);
+    border:1px solid var(--line-strong);border-radius:7px;padding:4px 10px;background:#fff;
+  }
+  .chip.go{color:var(--green);border-color:var(--green-bg)}
+
+  /* ---------- generic sections ---------- */
+  section{padding:72px 0}
+  .sec-eyebrow{font-size:13.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+  h2{font-size:clamp(28px,4vw,40px);letter-spacing:-.022em;line-height:1.1;font-weight:700;max-width:20ch}
+  .lead{font-size:19px;color:var(--ink-soft);max-width:62ch;margin-top:18px}
+  .divider{border-top:1px solid var(--line)}
+
+  /* ---------- stats ---------- */
+  .stats{background:var(--bg-soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .stats .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
+  @media(max-width:720px){.stats .grid{grid-template-columns:1fr;gap:34px}}
+  .stat .num{font-size:48px;font-weight:700;letter-spacing:-.03em;line-height:1}
+  .stat .lab{margin-top:12px;color:var(--ink-soft);font-size:15.5px;max-width:30ch}
+  .stat .src{margin-top:8px;color:var(--ink-faint);font-size:12.5px}
+
+  /* ---------- two-col feature ---------- */
+  .feat{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center}
+  .feat.flip .copy{order:2}
+  @media(max-width:840px){.feat,.feat.flip{grid-template-columns:1fr;gap:30px}.feat.flip .copy{order:0}}
+  .feat h3{font-size:26px;letter-spacing:-.02em;margin-bottom:8px}
+  .feat .kicker{color:var(--accent);font-weight:600;font-size:15px;margin-bottom:6px}
+  .feat p{color:var(--ink-soft);margin-bottom:14px}
+  .feat ul{list-style:none;display:flex;flex-direction:column;gap:11px}
+  .feat li{display:flex;gap:11px;align-items:flex-start;font-size:15.5px}
+  .feat li .tick{color:var(--green);font-weight:700;flex:none;margin-top:1px}
+
+  /* ---------- gate callout ---------- */
+  .gate{background:#16140f;color:#f4f2ed;border-radius:18px;padding:48px;margin-top:8px;position:relative;overflow:hidden}
+  .gate h2{color:#fff;max-width:18ch}
+  .gate .lead{color:#bdb7ab}
+  .gate-flow{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:34px}
+  @media(max-width:720px){.gate{padding:30px}.gate-flow{grid-template-columns:1fr}}
+  .gate-card{background:#211e17;border:1px solid #34302618;border-color:#34302a;border-radius:12px;padding:20px}
+  .gate-card .gh{font-family:var(--mono);font-size:12px;letter-spacing:.05em;margin-bottom:10px}
+  .gate-card.pass .gh{color:#7bd88f}
+  .gate-card.stop .gh{color:#ff9b8a}
+  .gate-card .q{font-size:14.5px;color:#e9e5db;margin-bottom:6px}
+  .gate-card .verdict{font-family:var(--mono);font-size:12.5px;color:#9a9488}
+
+  /* ---------- features grid ---------- */
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:40px}
+  @media(max-width:720px){.cards{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:26px;transition:.15s}
+  .card:hover{border-color:var(--line-strong);box-shadow:var(--shadow)}
+  .card .ico{font-size:24px;margin-bottom:14px;display:block}
+  .card h4{font-size:18px;letter-spacing:-.01em;margin-bottom:7px}
+  .card p{color:var(--ink-soft);font-size:14.5px}
+  .card code{font-family:var(--mono);font-size:12.5px;background:var(--bg-soft);padding:1px 6px;border-radius:5px}
+
+  /* ---------- adapters table ---------- */
+  .adtable{margin-top:34px;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--card)}
+  .adrow{display:grid;grid-template-columns:1.1fr 2fr 1.4fr;gap:18px;padding:18px 22px;border-bottom:1px solid var(--line);align-items:center;font-size:14.5px}
+  .adrow:last-child{border-bottom:0}
+  .adrow.head{background:var(--bg-soft);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);font-weight:700}
+  .adrow .nm{font-family:var(--mono);font-weight:600;color:var(--accent);font-size:13.5px}
+  .adrow .dsc{color:var(--ink-soft)}
+  .adrow .ctl{color:var(--ink-faint);font-size:13px}
+  @media(max-width:720px){.adrow{grid-template-columns:1fr;gap:5px}.adrow.head{display:none}.adrow .nm{font-size:15px}}
+
+  /* ---------- install / code ---------- */
+  .codeblock{
+    background:#16140f;color:#e9e5db;border-radius:12px;padding:20px 22px;
+    font-family:var(--mono);font-size:13.5px;line-height:1.7;overflow-x:auto;text-align:left;
+  }
+  .codeblock .c{color:#8b857c}
+  .codeblock .p{color:#7bd88f}
+  .codeblock .k{color:#9db4ff}
+
+  /* ---------- get started ---------- */
+  .start{background:var(--bg-soft);border-top:1px solid var(--line)}
+  .start .grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:38px}
+  @media(max-width:720px){.start .grid{grid-template-columns:1fr}}
+  .startcard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:30px;display:flex;flex-direction:column}
+  .startcard .tag{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--green);margin-bottom:14px}
+  .startcard .tag.soon{color:var(--accent)}
+  .startcard h4{font-size:21px;letter-spacing:-.01em;margin-bottom:10px}
+  .startcard p{color:var(--ink-soft);font-size:15px;margin-bottom:20px;flex:1}
+  .startcard .btn{align-self:flex-start}
+
+  /* ---------- faq ---------- */
+  .faq details{border-bottom:1px solid var(--line);padding:20px 0}
+  .faq summary{font-size:18px;font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{content:"+";color:var(--ink-faint);font-weight:400;font-size:22px;line-height:1}
+  .faq details[open] summary::after{content:"–"}
+  .faq p{color:var(--ink-soft);margin-top:14px;max-width:70ch;font-size:15.5px}
+  .faq code{font-family:var(--mono);font-size:13px;background:var(--bg-soft);padding:1px 6px;border-radius:5px}
+
+  /* ---------- footer ---------- */
+  footer{border-top:1px solid var(--line);padding:44px 0;color:var(--ink-faint);font-size:14.5px}
+  footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
+  footer .flinks{display:flex;gap:22px}
+  footer a:hover{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#"><span class="glyph">🎼</span> conductor</a>
+    <div class="navlinks">
+      <a href="#how">How it works</a>
+      <a href="#gate">The gate</a>
+      <a href="#adapters">Adapters</a>
+      <a href="https://github.com/yksanjo/conductor">GitHub</a>
+      <a class="cta" href="#start">Add the MCP →</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ================= HERO ================= -->
+<header class="hero">
+  <div class="wrap">
+    <span class="eyebrow">🎼 Open-source MCP · zero dependencies</span>
+    <h1>Attention is the new bottleneck</h1>
+    <p class="sub">Ten terminals running Claude Code, no idea which one is stuck or waiting on you.
+      Conductor reads all of them — and lets you reply — from one window.</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="#start">Add the MCP →</a>
+      <a class="btn btn-ghost" href="#how">See how it works</a>
+    </div>
+    <div class="hero-note">$ claude mcp add conductor --scope user -- node ~/conductor/mcp.js</div>
+
+    <!-- cockpit mock -->
+    <div class="stage">
+      <div class="term">
+        <div class="term-bar">
+          <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+          <span class="term-title">🎼 conductor — 4 windows · last 10 min</span>
+        </div>
+        <div class="term-body">
+          <div class="grouphdr">WORKING NOW <span class="rule"></span></div>
+          <div class="scard work">
+            <div class="scard-top">
+              <span class="pip g"></span>
+              <span class="scard-title">Build SOAG agent trading grid with character art</span>
+              <span class="scard-meta">conv-fix · 4s ago</span>
+            </div>
+            <div class="scard-label">SOAG · Grid</div>
+            <div class="scard-action"><span class="arrow">›</span> Read: src/characters.js</div>
+          </div>
+          <div class="scard work">
+            <div class="scard-top">
+              <span class="pip g"></span>
+              <span class="scard-title">Refactor the settlement engine</span>
+              <span class="badge managed">managed</span>
+              <span class="scard-meta">x402-pact · 11s ago</span>
+            </div>
+            <div class="scard-label">x402 · Pact</div>
+            <div class="scard-action"><span class="arrow">›</span> Running tests — 21 passing</div>
+          </div>
+
+          <div class="grouphdr">WAITING ON YOU <span class="rule"></span></div>
+          <div class="scard gated">
+            <div class="scard-top">
+              <span class="pip r"></span>
+              <span class="scard-title">Deploy degenscreener to production?</span>
+              <span class="badge b-gate">gated</span>
+              <span class="scard-meta">survivors · 1m ago</span>
+            </div>
+            <div class="scard-label">DegenScreener</div>
+            <div class="scard-action"><span class="arrow">›</span> “Ready to run <span class="mono">npm run deploy</span> — confirm?”</div>
+            <div class="replybar">
+              <span class="chip go">Yes, deploy</span>
+              <span class="chip">No</span>
+              <span class="chip">Review first</span>
+            </div>
+          </div>
+
+          <div class="grouphdr">OPEN <span class="rule"></span></div>
+          <div class="scard open">
+            <div class="scard-top">
+              <span class="pip a"></span>
+              <span class="scard-title">Tech week NYC schedule planning</span>
+              <span class="scard-meta">main · 17h ago</span>
+            </div>
+            <div class="scard-label">Good Rooms</div>
+            <div class="scard-action"><span class="arrow">›</span> Done. Here's what I built…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</header>
+
+<!-- ================= STATS ================= -->
+<section class="stats">
+  <div class="wrap">
+    <div class="grid">
+      <div class="stat">
+        <div class="num">0<span class="accent">deps</span></div>
+        <div class="lab">Zero runtime dependencies. One Node file per surface, Node ≥18.</div>
+        <div class="src">No build step, no daemon, no database.</div>
+      </div>
+      <div class="stat">
+        <div class="num">1<span class="accent"> cmd</span></div>
+        <div class="lab">Open a fresh window and ask Conductor to sort out all the others.</div>
+        <div class="src">CLI table · web cockpit · MCP server — same engine.</div>
+      </div>
+      <div class="stat">
+        <div class="num">∞<span class="accent"> windows</span></div>
+        <div class="lab">Watches every Claude Code window — plus trading bots, MEV searchers, validators.</div>
+        <div class="src">Pluggable adapters on one supervisory core.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PROBLEM ================= -->
+<section id="how">
+  <div class="wrap">
+    <div class="sec-eyebrow">The problem</div>
+    <h2>You're outnumbered by your own agents</h2>
+    <p class="lead">Agentic coding flipped the ratio. One person now runs five, ten, fifteen autonomous
+      windows at once — and the scarce resource stopped being compute. It's <strong>your attention</strong>.
+      Which one finished? Which one is wedged on a failing test? Which one is silently waiting on a
+      yes/no before it can ship? You find out by alt-tabbing through all of them, one at a time.</p>
+
+    <div class="feat" style="margin-top:48px">
+      <div class="copy">
+        <div class="kicker">No new infrastructure</div>
+        <h3>Read the trail they already write</h3>
+        <p>Every Claude Code window logs a live <code class="mono">.jsonl</code> transcript under
+          <code class="mono">~/.claude/projects/</code>. Conductor streams those files — never loading
+          8&nbsp;MB into memory — and pulls each session's own title, latest prompt, recent tool calls,
+          and last action.</p>
+        <ul>
+          <li><span class="tick">→</span> Filters by modification time, so thousands of historical sessions don't drown the live ones.</li>
+          <li><span class="tick">→</span> Excludes subagent threads so each window counts once.</li>
+          <li><span class="tick">→</span> Groups by session, reports one row per window — <em>Working now / Waiting / Open / Idle.</em></li>
+        </ul>
+      </div>
+      <div class="stage" style="margin:0">
+        <div class="term">
+          <div class="term-bar">
+            <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+            <span class="term-title">~/.claude/projects/&lt;dir&gt;/&lt;session&gt;.jsonl</span>
+          </div>
+          <div class="codeblock" style="border-radius:0">
+<span class="c"># discover → liveness → parse → group → status → sort</span>
+<span class="k">$</span> conductor
+<span class="c"># one row per live window, problems first</span>
+
+  <span class="p">●</span> Build SOAG grid          conv-fix · 4s
+  <span class="p">●</span> Refactor settlement      x402   · 11s
+  <span style="color:#ff9b8a">●</span> Deploy to prod?          <span style="color:#ff9b8a">GATED</span> · 1m
+  <span style="color:#f4bf4f">●</span> Tech week planning       main   · 17h
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= GATE ================= -->
+<section id="gate">
+  <div class="wrap">
+    <div class="gate">
+      <div class="sec-eyebrow" style="color:#9db4ff">The safety model</div>
+      <h2>Continuing is automatic. Approving is human.</h2>
+      <p class="lead">Watching is always-on and free. Control is opt-in — and the moment it could do
+        something <em>irreversible</em>, Conductor stops and hands the decision back to you. An
+        orchestrator can drive ordinary work end-to-end; it can't quietly ship a deploy or move money.</p>
+      <div class="gate-flow">
+        <div class="gate-card pass">
+          <div class="gh">✓ AUTO-CONTINUE</div>
+          <div class="q">“Tests pass — shall I update the README and commit?”</div>
+          <div class="verdict">reversible → sends “continue”, work keeps moving</div>
+        </div>
+        <div class="gate-card stop">
+          <div class="gh">⛔ GATED → HUMAN</div>
+          <div class="q">“Ready to deploy to prod / send the email / spend 0.4 SOL?”</div>
+          <div class="verdict">touches deploy·send·delete·spend → refuses, returns reason</div>
+        </div>
+      </div>
+      <p class="lead" style="margin-top:30px;font-size:16px;color:#8b857c">
+        The bias is to stop when unsure: a false gate costs one manual reply; a false pass can ship a bad
+        deploy or move real funds. The irreversibility gate lives in <code class="mono" style="background:#211e17;color:#bdb7ab;padding:1px 6px;border-radius:5px">policy.js</code> — auditable, no model in the loop.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FEATURES ================= -->
+<section>
+  <div class="wrap">
+    <div class="sec-eyebrow">Three surfaces, one engine</div>
+    <h2>Glance, drive, or wire it into an agent</h2>
+    <p class="lead">A source-agnostic supervisory core owns grouping, status ranking, and sectioning.
+      You pick the surface.</p>
+    <div class="cards">
+      <div class="card">
+        <span class="ico">📊</span>
+        <h4>The cockpit</h4>
+        <p>Run <code>conductor up</code> for a live web dashboard. Every window a card, color-coded by
+          status, auto-refreshing. Managed windows get one-tap <em>Yes / No / Continue / Review</em> replies.</p>
+      </div>
+      <div class="card">
+        <span class="ico">🔌</span>
+        <h4>The MCP server</h4>
+        <p>Conductor speaks the Model Context Protocol over stdio. Any agent can call
+          <code>list_sessions</code>, <code>whats_left</code>, <code>pending_questions</code>, and the gated
+          control tools to watch <em>and</em> drive your windows.</p>
+      </div>
+      <div class="card">
+        <span class="ico">💬</span>
+        <h4>The skill</h4>
+        <p>Drop in the Claude Code skill and any window can summarize the rest in plain English:
+          <em>“sort out my windows”</em> → a doing-now / done / what's-left report per session.</p>
+      </div>
+      <div class="card">
+        <span class="ico">🎛️</span>
+        <h4>Opt-in control</h4>
+        <p>Launch managed windows through tmux, or <code>adopt</code> an existing one (forked, history
+          intact). Then reply from the CLI or cockpit. Read-only stays read-only.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ADAPTERS ================= -->
+<section id="adapters" class="divider">
+  <div class="wrap">
+    <div class="sec-eyebrow">The abstraction</div>
+    <h2>If it narrates itself to disk, Conductor can watch it</h2>
+    <p class="lead">Conductor is supervisory awareness over a fleet of semi-autonomous workers that already
+      emit an append-only trail. Claude Code is one adapter. Swap the adapter, keep the engine —
+      grouping, status, and all three surfaces come free.</p>
+    <div class="adtable">
+      <div class="adrow head"><div>Adapter</div><div>Reads</div><div>Control</div></div>
+      <div class="adrow">
+        <div class="nm">claude-code</div>
+        <div class="dsc">Your <code class="mono">~/.claude/projects</code> transcripts; liveness from a live <code class="mono">claude</code> process</div>
+        <div class="ctl">tmux send-keys (managed)</div>
+      </div>
+      <div class="adrow">
+        <div class="nm">fleet</div>
+        <div class="dsc">Trading-bot <code class="mono">events.jsonl</code>; derives wedged orders &amp; drawdown, session PnL</div>
+        <div class="ctl">pause · resume · flatten</div>
+      </div>
+      <div class="adrow">
+        <div class="nm">mev-searcher</div>
+        <div class="dsc">Searcher event logs; derives feed-dead, losing-every-race, bleeding-after-gas</div>
+        <div class="ctl">pause · kill · unwind (gated)</div>
+      </div>
+      <div class="adrow">
+        <div class="nm">validator-fleet</div>
+        <div class="dsc">The <em>chain itself</em> — one batched RPC poll learns delinquency, catchup, skip-rate</div>
+        <div class="ctl">observe-only by default</div>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:26px;font-size:16px">
+      A domain fits when it has all four: many units with intent · a trail that already exists · a liveness
+      signal · supervise-by-exception status. Write one file at <code class="mono">adapters/&lt;name&gt;.js</code>
+      and every surface works with <code class="mono">--adapter &lt;name&gt;</code>.</p>
+  </div>
+</section>
+
+<!-- ================= SECURITY ================= -->
+<section class="divider">
+  <div class="wrap">
+    <div class="feat flip">
+      <div class="copy">
+        <div class="kicker">Local-first by design</div>
+        <h3>It only reads your own machine</h3>
+        <p>Watching is read-only observation of trails that already exist — nothing leaves your laptop.
+          The cockpit binds to <code class="mono">127.0.0.1</code> only.</p>
+        <ul>
+          <li><span class="tick">✓</span> Reads <em>your own</em> <code class="mono">~/.claude</code> — never another user's transcripts.</li>
+          <li><span class="tick">✓</span> State-changing requests require a local origin + CSRF header.</li>
+          <li><span class="tick">✓</span> Destructive control (flatten / broadcast / close) needs a confirm token.</li>
+          <li><span class="tick">✓</span> No destructive broadcast — ever. The desk-wide button is always a safe stop.</li>
+        </ul>
+      </div>
+      <div class="stage" style="margin:0">
+        <div class="term">
+          <div class="term-bar">
+            <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+            <span class="term-title">honest limits — v1</span>
+          </div>
+          <div class="term-body" style="color:var(--ink-soft)">
+            <div style="margin-bottom:12px"><strong style="color:var(--ink)">Control is managed-only.</strong> Plain terminal windows you opened yourself stay read-only — there's no reliable way to inject input into them.</div>
+            <div style="margin-bottom:12px"><strong style="color:var(--ink)">“What's left” is inferred</strong> from the transcript, not a real todo list. Best-effort, honestly labelled.</div>
+            <div><strong style="color:var(--ink)">“Live” = recently touched.</strong> Per-row time always shows true last activity.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= GET STARTED ================= -->
+<section id="start" class="start">
+  <div class="wrap">
+    <div class="sec-eyebrow">Get started</div>
+    <h2>Two ways to run Conductor today</h2>
+    <div class="grid">
+      <div class="startcard">
+        <div class="tag">Free · open source</div>
+        <h4>Add the MCP server</h4>
+        <p>Wire Conductor into Claude Code at user scope and it's available in every session. Ask
+          <em>“what's left across my windows?”</em> or run an orchestrator that triages, continues the
+          safe work, and stops on anything irreversible.</p>
+        <div class="codeblock" style="margin-bottom:20px;font-size:12.5px">
+<span class="c"># clone once</span>
+<span class="k">$</span> git clone https://github.com/yksanjo/conductor ~/conductor
+
+<span class="c"># register the MCP (user scope = everywhere)</span>
+<span class="k">$</span> claude mcp add conductor --scope user \
+      -- node ~/conductor/mcp.js</div>
+        <a class="btn btn-primary" href="https://github.com/yksanjo/conductor">Get the MCP →</a>
+      </div>
+      <div class="startcard">
+        <div class="tag soon">Visual · 1 command</div>
+        <h4>Launch the cockpit</h4>
+        <p>Prefer to watch? <code class="mono">npm link</code> puts a global <code class="mono">conductor</code>
+          on your PATH — no build, no dependencies — then one command opens the live web dashboard in your
+          browser, grouped by status and refreshing every 4s.</p>
+        <div class="codeblock" style="margin-bottom:20px;font-size:12.5px">
+<span class="k">$</span> cd ~/conductor && npm link
+<span class="k">$</span> conductor            <span class="c"># glance: table</span>
+<span class="k">$</span> conductor up         <span class="c"># the visual cockpit</span>
+<span class="k">$</span> conductor say soag yes  <span class="c"># reply</span></div>
+        <a class="btn btn-ghost" href="https://github.com/yksanjo/conductor#usage">Read the docs →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FAQ ================= -->
+<section class="faq">
+  <div class="wrap">
+    <div class="sec-eyebrow">FAQ</div>
+    <h2 style="margin-bottom:18px">Frequently asked questions</h2>
+    <details open>
+      <summary>How is this different from just opening each tab?</summary>
+      <p>Opening tabs is the problem. Conductor reads every window's transcript at once and floats the one
+        that needs you — wedged, waiting, or done — to the top, so you supervise by exception instead of
+        polling fifteen terminals by hand.</p>
+    </details>
+    <details>
+      <summary>Does it need me to instrument my agents?</summary>
+      <p>No. It reads the <code>.jsonl</code> trail Claude Code already writes under
+        <code>~/.claude/projects/</code>. Zero instrumentation, zero new infrastructure, zero dependencies.
+        Other workers (bots, validators) just need a small adapter file.</p>
+    </details>
+    <details>
+      <summary>Can it ship something on its own?</summary>
+      <p>Not anything irreversible. Ordinary work auto-continues, but the moment a window's question — or a
+        proposed reply — touches <strong>deploy, send, delete, or spend</strong>, the gate in
+        <code>policy.js</code> refuses and returns the reason so a human decides. Approving an irreversible
+        action is always your call.</p>
+    </details>
+    <details>
+      <summary>Is my code or my transcripts sent anywhere?</summary>
+      <p>No. Everything is local-first. The cockpit binds to <code>127.0.0.1</code>, reads only your own
+        <code>~/.claude</code>, and state-changing requests require a local origin plus a CSRF header.
+        Run it for yourself, not as a service.</p>
+    </details>
+    <details>
+      <summary>What about windows I opened by hand?</summary>
+      <p>Watched, always. Controlled, only if you <code>adopt</code> them — Conductor forks the session into
+        a managed tmux window (full history intact) so it can inject replies. Plain terminals the OS won't
+        let anything type into stay read-only, by design.</p>
+    </details>
+  </div>
+</section>
+
+<!-- ================= FOOTER ================= -->
+<footer>
+  <div class="wrap">
+    <div>🎼 conductor · one window over your fleet · MIT</div>
+    <div class="flinks">
+      <a href="https://github.com/yksanjo/conductor">GitHub</a>
+      <a href="https://github.com/yksanjo/conductor2">Conductor V2</a>
+      <a href="https://github.com/yksanjo/conductor#honest-limits-v1">Honest limits</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
