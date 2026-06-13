@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Conductor — situational awareness across your Claude Code windows</title>
-<meta name="description" content="Ten terminals running Claude Code, no idea which one is stuck or waiting on you. Conductor reads all of them — and lets you reply — from one window. Zero-dependency MCP server, read-only observation, opt-in control with an irreversibility gate." />
-<meta property="og:title" content="Conductor — one window over all your Claude Code windows" />
-<meta property="og:description" content="Conductor reads the trail your agents already write, groups every window by status, and lets you reply — with a gate that stops before anything irreversible." />
+<title>Conductor — autopilot for your Claude Code fleet, with a hard stop you control</title>
+<meta name="description" content="Your agents run the reversible work unattended. A model-free gate stops the fleet before anything that deploys, sends, deletes, or spends — and hands that one call to you. Open-source MCP server, zero dependencies." />
+<meta property="og:title" content="Conductor — your agents run unattended, until something can't be undone" />
+<meta property="og:description" content="Autopilot for a fleet of Claude Code agents: they fly the reversible work on their own; a model-free irreversibility gate stops before deploy, send, delete, or spend and hands the decision to you. You can look away because it can't ship without you." />
 <meta property="og:type" content="website" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%8E%BC</text></svg>" />
 <style>
@@ -278,13 +278,28 @@
 <header class="hero">
   <div class="wrap">
     <span class="eyebrow">🎼 Open-source MCP · zero dependencies</span>
-    <h1>Attention is the new bottleneck</h1>
-    <p class="sub">Ten terminals running Claude Code, no idea which one is stuck or waiting on you.
-      Conductor reads all of them — and lets you reply — from one window.</p>
+    <h1>Your agents run unattended — until something can't be undone</h1>
+    <p class="sub">Conductor is the cockpit for a fleet of Claude Code agents. They fly the reversible
+      work on their own; a model-free gate stops the fleet before anything that <strong>deploys, sends,
+      deletes, or spends</strong> — and hands that one call to you. You can look away <em>because</em> it
+      can't ship without you.</p>
+    <!-- ============================================================
+         HERO CTA — forks on the reputation-vs-business decision.
+         Variant A (reputation) is rendered live below.
+         To switch to Variant B (open-core / waitlist), comment out
+         the A block and uncomment B. See marketing/NOTES.md.
+         ============================================================ -->
+    <!-- Variant A — reputation (max mindshare, no monetization) -->
     <div class="hero-cta">
       <a class="btn btn-primary" href="#start">Add the MCP →</a>
-      <a class="btn btn-ghost" href="#how">See how it works</a>
+      <a class="btn btn-ghost" href="https://github.com/yksanjo/conductor">Star on GitHub</a>
     </div>
+    <!-- Variant B — business (open-core: free core + paid team cockpit)
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="#start">Add the MCP — free →</a>
+      <a class="btn btn-ghost" href="#waitlist">Join the team-cockpit waitlist</a>
+    </div>
+    -->
     <div class="hero-note">$ claude mcp add conductor --scope user -- node ~/conductor/mcp.js</div>
 
     <!-- cockpit mock -->
@@ -360,13 +375,13 @@
         <div class="src">No build step, no daemon, no database.</div>
       </div>
       <div class="stat">
-        <div class="num">1<span class="accent"> cmd</span></div>
-        <div class="lab">Open a fresh window and ask Conductor to sort out all the others.</div>
-        <div class="src">CLI table · web cockpit · MCP server — same engine.</div>
+        <div class="num">1<span class="accent"> gate</span></div>
+        <div class="lab">One model-free stop before deploy · send · delete · spend. No model in the loop.</div>
+        <div class="src">Lives in <span class="mono">policy.js</span> — auditable, can't be crossed without you.</div>
       </div>
       <div class="stat">
-        <div class="num">∞<span class="accent"> windows</span></div>
-        <div class="lab">Watches every Claude Code window — plus trading bots, MEV searchers, validators.</div>
+        <div class="num">∞<span class="accent"> agents</span></div>
+        <div class="lab">Fly a whole fleet hands-off — plus trading bots, MEV searchers, validators.</div>
         <div class="src">Pluggable adapters on one supervisory core.</div>
       </div>
     </div>
@@ -377,24 +392,25 @@
 <section id="how">
   <div class="wrap">
     <div class="sec-eyebrow">The problem</div>
-    <h2>You're outnumbered by your own agents</h2>
-    <p class="lead">Agentic coding flipped the ratio. One person now runs five, ten, fifteen autonomous
-      windows at once — and the scarce resource stopped being compute. It's <strong>your attention</strong>.
-      Which one finished? Which one is wedged on a failing test? Which one is silently waiting on a
-      yes/no before it can ship? You find out by alt-tabbing through all of them, one at a time.</p>
+    <h2>You can't leave an agent alone — so you babysit ten</h2>
+    <p class="lead">Agentic coding made it cheap to run five, ten, fifteen autonomous windows at once.
+      But each one can quietly <strong>deploy, send, delete, or spend</strong> the moment it decides to —
+      so you can't actually walk away. You sit there alt-tabbing, ready to yank the wheel, doing the one
+      job a fleet was supposed to free you from. The bottleneck isn't compute. It's that
+      <strong>you don't trust them to run unwatched</strong>.</p>
 
     <div class="feat" style="margin-top:48px">
       <div class="copy">
-        <div class="kicker">No new infrastructure</div>
-        <h3>Read the trail they already write</h3>
-        <p>Every Claude Code window logs a live <code class="mono">.jsonl</code> transcript under
-          <code class="mono">~/.claude/projects/</code>. Conductor streams those files — never loading
-          8&nbsp;MB into memory — and pulls each session's own title, latest prompt, recent tool calls,
-          and last action.</p>
+        <div class="kicker">Autopilot, not hands-on</div>
+        <h3>Hand off the cruise; keep takeoff and landing</h3>
+        <p>Conductor lets the reversible work run end-to-end — edits, tests, commits, the back-and-forth
+          a window can answer for itself. It reads the live <code class="mono">.jsonl</code> trail each
+          Claude Code window already writes under <code class="mono">~/.claude/projects/</code>, so it
+          knows what every agent is doing without you watching.</p>
         <ul>
-          <li><span class="tick">→</span> Filters by modification time, so thousands of historical sessions don't drown the live ones.</li>
-          <li><span class="tick">→</span> Excludes subagent threads so each window counts once.</li>
-          <li><span class="tick">→</span> Groups by session, reports one row per window — <em>Working now / Waiting / Open / Idle.</em></li>
+          <li><span class="tick">→</span> Auto-continues the safe, reversible steps so a window never stalls waiting on a routine "yes".</li>
+          <li><span class="tick">→</span> Floats the one window that actually needs you — wedged, done, or stopped at the gate — to the top.</li>
+          <li><span class="tick">→</span> Supervise by exception: <em>Working now / Waiting / Open / Idle</em>, problems first, one row per window.</li>
         </ul>
       </div>
       <div class="stage" style="margin:0">
@@ -424,10 +440,12 @@
   <div class="wrap">
     <div class="gate">
       <div class="sec-eyebrow" style="color:#9db4ff">The safety model</div>
-      <h2>Continuing is automatic. Approving is human.</h2>
-      <p class="lead">Watching is always-on and free. Control is opt-in — and the moment it could do
-        something <em>irreversible</em>, Conductor stops and hands the decision back to you. An
-        orchestrator can drive ordinary work end-to-end; it can't quietly ship a deploy or move money.</p>
+      <h2>The autopilot flies the cruise. You own the landing.</h2>
+      <p class="lead">This is the whole product. The fleet runs reversible work on its own — but the moment a
+        window's next step would do something <em>irreversible</em>, Conductor physically stops and hands that
+        one decision back to you. Auto-continue is commodity; auto-continue plus a gate you can't cross without
+        a human thumb is the part you can trust. <strong>You can look away because it can't ship a deploy or
+        move funds without you.</strong></p>
       <div class="gate-flow">
         <div class="gate-card pass">
           <div class="gh">✓ AUTO-CONTINUE</div>
@@ -451,34 +469,35 @@
 <section>
   <div class="wrap">
     <div class="sec-eyebrow">Three surfaces, one engine</div>
-    <h2>Glance, drive, or wire it into an agent</h2>
-    <p class="lead">A source-agnostic supervisory core owns grouping, status ranking, and sectioning.
-      You pick the surface.</p>
+    <h2>The cockpit is where you look when the fleet needs you</h2>
+    <p class="lead">The cockpit isn't the product — the bounded autonomy is. These are just the three ways to
+      keep one eye on a fleet that's running itself, and to land the calls only you can make.</p>
     <div class="cards">
       <div class="card">
         <span class="ico">📊</span>
         <h4>The cockpit</h4>
-        <p>Run <code>conductor up</code> for a live web dashboard. Every window a card, color-coded by
-          status, auto-refreshing. Managed windows get one-tap <em>Yes / No / Continue / Review</em> replies.</p>
+        <p>Run <code>conductor up</code> for a live web view. Every window a card, color-coded by status,
+          auto-refreshing — so a glance tells you the fleet's still flying and nothing's hit the gate. When
+          one stops for a yes/no, it surfaces with one-tap <em>Yes / No / Continue / Review</em>.</p>
       </div>
       <div class="card">
         <span class="ico">🔌</span>
         <h4>The MCP server</h4>
-        <p>Conductor speaks the Model Context Protocol over stdio. Any agent can call
-          <code>list_sessions</code>, <code>whats_left</code>, <code>pending_questions</code>, and the gated
-          control tools to watch <em>and</em> drive your windows.</p>
+        <p>Conductor speaks the Model Context Protocol over stdio. An orchestrator agent calls
+          <code>list_sessions</code>, <code>whats_left</code>, <code>pending_questions</code> and the gated
+          control tools to run the fleet for you — and still can't push past the irreversibility gate.</p>
       </div>
       <div class="card">
         <span class="ico">💬</span>
         <h4>The skill</h4>
-        <p>Drop in the Claude Code skill and any window can summarize the rest in plain English:
-          <em>“sort out my windows”</em> → a doing-now / done / what's-left report per session.</p>
+        <p>Drop in the Claude Code skill and any window can tell you the fleet's state in plain English:
+          <em>“what's left across my windows?”</em> → a doing-now / done / waiting-on-you report per session.</p>
       </div>
       <div class="card">
         <span class="ico">🎛️</span>
         <h4>Opt-in control</h4>
         <p>Launch managed windows through tmux, or <code>adopt</code> an existing one (forked, history
-          intact). Then reply from the CLI or cockpit. Read-only stays read-only.</p>
+          intact) so Conductor can drive it. Even then, control stops at the gate — and read-only stays read-only.</p>
       </div>
     </div>
   </div>
@@ -620,14 +639,19 @@
 <section id="start" class="start">
   <div class="wrap">
     <div class="sec-eyebrow">Get started</div>
+    <!-- ============================================================
+         GET STARTED — heading + first card fork on reputation vs business.
+         Variant A (reputation) rendered live. For Variant B (open-core),
+         see the commented block at the end of this section and NOTES.md.
+         ============================================================ -->
     <h2>Two ways to run Conductor today</h2>
     <div class="grid">
       <div class="startcard">
         <div class="tag">Free · open source</div>
         <h4>Add the MCP server</h4>
-        <p>Wire Conductor into Claude Code at user scope and it's available in every session. Ask
-          <em>“what's left across my windows?”</em> or run an orchestrator that triages, continues the
-          safe work, and stops on anything irreversible.</p>
+        <p>Wire Conductor into Claude Code at user scope and it's available in every session. Run an
+          orchestrator that flies the fleet — triaging windows, continuing the reversible work, and stopping
+          dead at the gate on anything that deploys, sends, deletes, or spends.</p>
         <div class="codeblock" style="margin-bottom:20px;font-size:12.5px">
 <span class="c"># clone once</span>
 <span class="k">$</span> git clone https://github.com/yksanjo/conductor ~/conductor
@@ -651,6 +675,17 @@
         <a class="btn btn-ghost" href="https://github.com/yksanjo/conductor#usage">Read the docs →</a>
       </div>
     </div>
+    <!-- Variant B — open-core (business). Drop this third card in alongside the two above,
+         switch the heading to "Three ways to run Conductor" and uncomment the hero B CTA.
+    <div id="waitlist" class="startcard" style="margin-top:22px">
+      <div class="tag soon">Team · paid (early access)</div>
+      <h4>Run a fleet across your team</h4>
+      <p>Everything in the free core, plus a shared team cockpit, role-based approvals on the
+        irreversibility gate, and a full audit log of every gated call and who answered it. For teams who
+        need the trust boundary to be governed, not just personal.</p>
+      <a class="btn btn-primary" href="#">Join the waitlist →</a>
+    </div>
+    -->
   </div>
 </section>
 
@@ -660,10 +695,11 @@
     <div class="sec-eyebrow">FAQ</div>
     <h2 style="margin-bottom:18px">Frequently asked questions</h2>
     <details open>
-      <summary>How is this different from just opening each tab?</summary>
-      <p>Opening tabs is the problem. Conductor reads every window's transcript at once and floats the one
-        that needs you — wedged, waiting, or done — to the top, so you supervise by exception instead of
-        polling fifteen terminals by hand.</p>
+      <summary>Isn't this just a nicer view of my terminals?</summary>
+      <p>No — a tidy dashboard is table stakes (tmux already gives you that). The point is that you can
+        <em>leave</em>. The fleet runs the reversible work unattended, and a hard gate stops it before
+        anything that can't be undone. The cockpit is just where you look when one window finally needs your
+        call. You're buying the ability to look away, not a prettier grid.</p>
     </details>
     <details>
       <summary>Does it need me to instrument my agents?</summary>
@@ -696,7 +732,7 @@
 <!-- ================= FOOTER ================= -->
 <footer>
   <div class="wrap">
-    <div>🎼 conductor · one window over your fleet · MIT</div>
+    <div>🎼 conductor · fly the fleet hands-off, until it needs you · MIT</div>
     <div class="flinks">
       <a href="https://github.com/yksanjo/conductor">GitHub</a>
       <a href="https://github.com/yksanjo/conductor2">Conductor V2</a>
