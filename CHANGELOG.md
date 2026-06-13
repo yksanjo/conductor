@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.2
+
+- **New `sales` adapter — supervise a fleet of governed sales agents.** Reads
+  `~/.fleet/sales/*/events.jsonl` (typed `work`/`spend`/`send`/`gate`/`exception`/
+  `heartbeat` records) and maps each agent to a supervise-by-exception status:
+  **working** / **gated** (parked for a human) / **blocked** (send refused) /
+  **halted** (cap / kill / pause) / **feed-dead**. Control is
+  `pause`/`resume`/`set-param`/`kill`; `kill` is confirm-gated and can never be
+  broadcast, so the desk-wide button only ever pauses the office. Same
+  `_filetrail` plumbing as the trading-bot and MEV adapters. 21 no-mock tests.
+
 ## 0.7.1
 
 - **Gate hardening: mixed approve+refuse replies no longer slip past the irreversibility gate.**

@@ -25,6 +25,7 @@ adapters (--adapter NAME, default claude-code)
   fleet                    a trading-bot fleet at ~/.fleet/bots/*/events.jsonl
   mev-searcher             a MEV searcher fleet (read-only liveness/pnl trails)
   validator-fleet          Solana validators by vote liveness (read-only)
+  sales                    a sales-agent fleet at ~/.fleet/sales/*/events.jsonl (governed; pause/kill)
 
 control (tmux-managed windows)
   conductor run <label> [-- claude args]   launch a managed window in tmux
@@ -108,7 +109,7 @@ async function manageCmd() {
   if (cmd === 'stop') {
     if (!rest[0]) { console.error('usage: conductor stop <label>'); process.exit(1); }
     const res = m.stop(rest[0]);
-    console.log(res.ok ? `stopped ${res.label}` : `conductor: could not stop ${res.label}`);
+    console.log(res.ok ? `stopped ${res.label}` : `conductor: could not stop ${res.label} — ${res.error}`);
     return;
   }
 }

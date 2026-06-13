@@ -1,6 +1,6 @@
 {
   "name": "@yksanjo/conductor",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "publishConfig": {
     "access": "public"
   },
@@ -14,12 +14,13 @@
     "start": "node scan.js",
     "serve": "node server.js",
     "mcp": "node mcp.js",
-    "test": "node test.js && node policy.test.js && node fleet.test.js && node adapters/mev-searcher.test.js && node adapters/validator-fleet.test.js && node mcp.test.js && node manage.test.js && node server.test.js && node server.fleet.test.js"
+    "test": "node test.js && node policy.test.js && node fleet.test.js && node adapters/mev-searcher.test.js && node adapters/validator-fleet.test.js && node adapters/sales.test.js && node mcp.test.js && node manage.test.js && node server.test.js && node server.fleet.test.js"
   },
   "files": [
     "cli.js",
     "scan.js",
     "server.js",
+    "ui.html",
     "mcp.js",
     "engine.js",
     "lib.js",
@@ -30,11 +31,11 @@
     "adapters/fleet.js",
     "adapters/mev-searcher.js",
     "adapters/validator-fleet.js",
+    "adapters/sales.js",
     "adapters/_filetrail.js",
     "skill/SKILL.md",
     "docs/cockpit.png",
     "docs/spec.png",
-    "docs/conductor-gate-meme.png",
     "docs/orchestrator-prompt.md",
     "docs/manual.html",
     "docs/manual.pdf",

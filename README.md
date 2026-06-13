@@ -1,17 +1,17 @@
 # 🎼 Conductor
 
-**Ten terminals running Claude Code, no idea which one is stuck or waiting on you. Conductor
-reads all of them — and lets you reply — from one window.**
+**Autopilot for a fleet of Claude Code agents. They fly the reversible work unattended; a
+model-free gate stops the fleet before anything that deploys, sends, deletes, or spends — and
+hands that one call to you. You can look away _because_ it can't ship without you.**
 
 ![Conductor — run one command, see every Claude Code window grouped by status](docs/demo.gif)
 
 ![The Conductor cockpit — your live Claude Code windows grouped by status](docs/cockpit.png)
 
-You've got 10 terminals running Claude Code. You lose track of what each one is doing.
-Open a fresh window and ask Conductor to sort them out:
+When you lose track, open a fresh window and ask Conductor to sort them out:
 
 ```
-🎼 Conductor — 3 windows · last 1h
+🎼 Conductor — 3 windows · last 10 min
    cockpit: conductor up   ·   control: conductor run <label> / conductor say <label> yes
 
 WORKING NOW ───────────────────────────────────────────────────────────
@@ -33,15 +33,19 @@ Each window is a box that **leads with what it's actually about** (the session's
 summary), grouped into **Working now / Open / Recently active / Idle**. Open the visual
 version with `conductor up`.
 
+**The autopilot flies the cruise; you own the landing.** An orchestrator drives the reversible
+work end-to-end — but the moment a window's next step would **deploy, send, delete, or spend**,
+the irreversibility gate in [`policy.js`](policy.js) physically stops and returns the reason so a
+human decides. Auto-continue is commodity; auto-continue plus a model-free gate you can't cross
+without a human thumb is the part you can trust. The bias is to stop when unsure — a false gate
+costs one manual reply; a false pass can ship a bad deploy or move real funds.
+
 No new infrastructure. Conductor reads the trail each worker **already writes** (for Claude
 Code, the transcript under `~/.claude/projects/`). **Read-only observation, opt-in control**:
 watching is always-on and free; control (replies, launch, flatten) is opt-in and only where a
-real command channel exists. Zero dependencies. The server binds to `127.0.0.1` only, and
-state-changing requests require a local origin + an `X-Conductor` header (CSRF / DNS-rebinding
-guard); destructive control (flatten / broadcast) additionally requires a confirm token. The
-header stops hostile *webpages*, not local processes — anything already running code on your
-machine can call the API, same as it could call `tmux` directly. Run the cockpit for yourself,
-not as a service.
+real command channel exists. Zero dependencies. The cockpit binds to `127.0.0.1` with CSRF
+guards and confirm tokens on anything destructive — the full security picture is in
+[Honest limits](#honest-limits-v1).
 
 Under the hood, Conductor is a source-agnostic supervisory core with a pluggable **adapter**
 interface: the engine owns grouping, status ranking, sectioning, and the three surfaces (CLI
@@ -76,7 +80,7 @@ Every Claude Code window logs a live `.jsonl` transcript under
 ## Install
 
 ```bash
-git clone <repo> ~/conductor && cd ~/conductor && npm link
+git clone https://github.com/yksanjo/conductor ~/conductor && cd ~/conductor && npm link
 ```
 
 `npm link` puts a global `conductor` command on your PATH. No build, no dependencies.
@@ -230,7 +234,7 @@ conductor adopt 1a2b3c4d work  # re-open it (forked) as managed window "work"
 # ...then close the original tab; control "work" from CLI + cockpit
 ```
 
-It runs \`claude --resume <id> --fork-session\` in the session's own project directory.
+It runs `claude --resume <id> --fork-session` in the session's own project directory.
 Forking means no collision with the still-open original — but you should close that tab and
 continue in the managed window.
 
@@ -243,15 +247,19 @@ continue in the managed window.
   best-effort.
 - **"Live" = recently touched.** A window that's been open but idle for hours may not
   appear (widen with `--minutes`). Per-row time shows *true* last activity.
-- **Claude Code only**, local machine only.
+- **The `claude-code` adapter reads Claude Code only**, local machine only. Other workers
+  need their own adapter (the four shipped ones are in [Adapters](#adapters)).
 - It only reads **your own** `~/.claude` — never another user's transcripts.
 - **The "open" signal needs `lsof`** (and a `claude`-named process) — primarily macOS. If
   `lsof` is missing/unavailable, liveness falls back to recent file writes (nothing shows
   as "open", just "recent"/"idle").
 - **Control = a control plane, not read-only.** The cockpit's POST endpoints inject
-  keystrokes into managed windows. They're guarded (localhost bind + origin + `X-Conductor`
-  header) so a stray web page can't reach them, but treat the cockpit as something you run
-  for yourself, not a public service.
+  keystrokes into managed windows. The server binds to `127.0.0.1` only, and state-changing
+  requests require a local origin + an `X-Conductor` header (CSRF / DNS-rebinding guard);
+  destructive control (flatten / broadcast / close) additionally requires a confirm token.
+  The header stops hostile *webpages*, not local processes — anything already running code
+  on your machine can call the API, same as it could call `tmux` directly. Run the cockpit
+  for yourself, not as a service.
 
 ## The abstraction
 
@@ -293,12 +301,14 @@ The **engine** (`engine.js`) is domain-blind: `loadAdapter(name)` resolves `adap
 | `fleet` | `~/.fleet/bots/*/events.jsonl` event logs | newest heartbeat freshness | append commands to `control.jsonl` |
 | `mev-searcher` | `~/.fleet/searchers/*/events.jsonl` event logs | fresh heartbeat/opportunity (feed alive) | append commands to `control.jsonl` |
 | `validator-fleet` | the **chain** (`getVoteAccounts`/`getEpochInfo`/… per `rpcUrl`) | currently in the cluster vote set | opt-in, gated: control file or SSH exec |
+| `sales` | `~/.fleet/sales/*/events.jsonl` event logs | fresh heartbeat/work (process alive) | `pause`/`resume`/`set-param`/`kill` (kill confirm-gated, never broadcast) |
 
 ```bash
 conductor                          # claude-code (default)
 conductor --adapter fleet          # the trading-bot fleet
 conductor --adapter mev-searcher   # the MEV / liquidation searcher fleet
 conductor --adapter validator-fleet # Solana validator ops (chain-side)
+conductor --adapter sales          # a governed sales-agent fleet (supervise by exception)
 conductor up --adapter fleet       # the cockpit, fleet mode
 ```
 
@@ -372,11 +382,32 @@ Signals: **`delinquent`** (critical) → **`behind`** (failing catchup) → **`d
 **Safety is non-negotiable here.** Control is **observe-only by default** — every capability
 (`restart | catchup | topup-identity | drain`) requires *both* a per-validator enable flag in
 `control` *and* a confirm token, and reaches the node via a control file it polls (default) or an
-arg-structured SSH exec. There is deliberately **no hot identity-swap**: swapping a validator
+SSH exec (the JSON payload travels base64-encoded, since ssh re-joins the remote argv
+through the login shell — the node-side `conductor-validator-ctl` receives
+`<cmd> <base64(JSON)>`). There is deliberately **no hot identity-swap**: swapping a validator
 identity while another copy may still be voting is the classic double-sign → **slashing / fund-loss**
 footgun, so it is left out entirely (a future version would need a hard interlock proving the old
 identity is provably stopped first). **`broadcast` is read-only** — at most a non-mutating `report`,
 never a desk-wide restart.
+
+### The sales adapter
+
+`--adapter sales` watches a fleet of **governed sales agents** — units working a
+pipeline (prospect → outreach → qualify → quote → forecast) under spend caps,
+send governance, approval gates, and a kill switch. Each agent appends
+`~/.fleet/sales/<agent>/events.jsonl` with typed records
+(`work`/`spend`/`send`/`gate`/`exception`/`heartbeat`) and polls `control.jsonl`.
+
+The point is **supervise-by-exception**: governance trips are surfaced as
+distinct statuses, not buried in a log — **working** (in pipeline), **gated** (a
+quote or claim parked for a human), **blocked** (a send refused by suppression or
+an unapproved template), **halted** (cap tripped / killed / paused), **feed-dead**
+(process gone). Control is `pause` / `resume` / `set-param` / `kill`; `kill` is
+destructive (confirm-gated, **never broadcastable**), so the desk-wide button can
+only ever **pause** the whole office. Any process that writes the trail shape
+drives it — emit one `heartbeat` per tick, a `send`/`spend`/`work` record per
+action, and an `exception` (with `blocked` or `halted`) or `gate` whenever a
+guardrail fires.
 
 ## Writing a new adapter
 
