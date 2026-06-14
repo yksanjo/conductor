@@ -267,6 +267,7 @@
       <a href="#how">How it works</a>
       <a href="#gate">The gate</a>
       <a href="/swarms/">Swarms</a>
+      <a href="#cameras">Cameras</a>
       <a href="#adapters">Adapters</a>
       <a href="https://github.com/yksanjo/conductor">GitHub</a>
       <a class="cta" href="#start">Add the MCP →</a>
@@ -602,6 +603,71 @@
   </div>
 </section>
 
+<!-- ================= CAMERA MONITOR ================= -->
+<section id="cameras" class="divider">
+  <div class="wrap">
+    <div class="sec-eyebrow">Conductor · cameras</div>
+    <h2>Point the same cockpit at a camera</h2>
+    <p class="lead">V1 watches your Claude windows; V2 fires swarms. The newest sibling,
+      <a href="https://github.com/yksanjo/conductor-camera-monitor" style="color:var(--accent)">Conductor&nbsp;Camera&nbsp;Monitor</a>,
+      watches <strong>cameras</strong>. Each RTSP feed becomes an <strong>AI detective</strong> — a Claude
+      session with a one-line mandate. It samples frames, Claude's <em>own</em> vision does the seeing
+      (no model to train — it watches anything you can describe), a motion gate keeps 24/7 watch cheap,
+      and every finding lands in a hash-chained alert ledger you can verify.</p>
+
+    <div class="forms">
+      <div class="fcard">
+        <div class="ftop"><span class="femoji">🔒</span><h4>Security</h4></div>
+        <div class="fsub">front door · after dark</div>
+        <pre>watch front_door:
+ alert when a
+ person appears
+ after 10pm</pre>
+        <p>A person enters frame at night → <code class="mono">alert</code>. The same person still standing
+          there next frame stays quiet — dedup fires only on change.</p>
+      </div>
+      <div class="fcard">
+        <div class="ftop"><span class="femoji">🌱</span><h4>Farming</h4></div>
+        <div class="fsub">greenhouse · crop health</div>
+        <pre>watch greenhouse:
+ warn when a
+ crop bed looks
+ dry or wilted</pre>
+        <p>No ML model, no labels. If you can describe what "dry" looks like, the detective can flag it —
+          and tell you which bed, with the frame as evidence.</p>
+      </div>
+      <div class="fcard">
+        <div class="ftop"><span class="femoji">🏭</span><h4>Production</h4></div>
+        <div class="fsub">packing line · uptime</div>
+        <pre>watch line_1:
+ critical if the
+ conveyor is empty
+ for over 30s</pre>
+        <p>Object counts, no-go zones, defects, stoppages — any rule that's easier to <em>say</em> than to
+          train. Escalates honestly: info → warn → alert → critical.</p>
+      </div>
+    </div>
+
+    <div class="v2bar">
+      <div class="vtext">
+        <strong style="color:var(--ink)">One prompt onboards a detective.</strong> The MCP exposes
+        <code>add_feed</code>, <code>grab_frame</code> (returns the frame as an image to look at + a motion
+        score), <code>emit_alert</code> (hash-chained, auto-deduped), and <code>recent_alerts</code> —
+        plus a live web cockpit: a wall of camera tiles with a color-coded alert stream.
+      </div>
+      <a class="btn btn-primary" href="https://github.com/yksanjo/conductor-camera-monitor">Get Camera Monitor →</a>
+    </div>
+    <div class="codeblock" style="margin-top:18px;font-size:12.5px">
+<span class="c"># register the camera MCP, then add a feed</span>
+<span class="k">$</span> claude mcp add camera-monitor -- node ~/conductor-camera-monitor/bin/ccm.mjs serve
+<span class="k">$</span> ccm add front_door <span class="p">"rtsp://…"</span> --mandate <span class="p">"alert when a person appears"</span>
+
+<span class="c"># onboard the detective (prints the one prompt to paste) + open the cockpit</span>
+<span class="k">$</span> ccm detective front_door
+<span class="k">$</span> ccm dashboard          <span class="c"># → localhost:4055</span></div>
+  </div>
+</section>
+
 <!-- ================= SECURITY ================= -->
 <section class="divider">
   <div class="wrap">
@@ -736,6 +802,7 @@
     <div class="flinks">
       <a href="https://github.com/yksanjo/conductor">GitHub</a>
       <a href="https://github.com/yksanjo/conductor2">Conductor V2</a>
+      <a href="https://github.com/yksanjo/conductor-camera-monitor">Camera Monitor</a>
       <a href="https://github.com/yksanjo/conductor#honest-limits-v1">Honest limits</a>
     </div>
   </div>
