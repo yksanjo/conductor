@@ -3,33 +3,33 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Conductor — autopilot for your Claude Code fleet, with a hard stop you control</title>
-<meta name="description" content="Your agents run the reversible work unattended. A model-free gate stops the fleet before anything that deploys, sends, deletes, or spends — and hands that one call to you. Open-source MCP server, zero dependencies." />
-<meta property="og:title" content="Conductor — your agents run unattended, until something can't be undone" />
-<meta property="og:description" content="Autopilot for a fleet of Claude Code agents: they fly the reversible work on their own; a model-free irreversibility gate stops before deploy, send, delete, or spend and hands the decision to you. You can look away because it can't ship without you." />
+<title>Conductor — cockpit and MCP for Claude Code, Codex, and agent fleets</title>
+<meta name="description" content="Conductor watches Claude Code, Codex, and other agent fleets from one local cockpit. A model-free gate stops before anything that deploys, sends, deletes, or spends." />
+<meta property="og:title" content="Conductor — one cockpit for Claude Code, Codex, and agent fleets" />
+<meta property="og:description" content="Local cockpit and MCP server for Claude Code, Codex, and other agent fleets. Reversible work can keep moving; irreversible actions stop at a model-free gate you control." />
 <meta property="og:type" content="website" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%8E%BC</text></svg>" />
 <style>
   :root{
-    --bg:#0f0e0c;
-    --bg-soft:#17150f;
-    --ink:#f4f1ea;
-    --ink-soft:#b3ada1;
-    --ink-faint:#7d776c;
-    --line:#2a2720;
-    --line-strong:#3a362d;
-    --accent:#a5b4fc;
-    --accent-strong:#6366f1;
-    --accent-soft:#1c1b33;
-    --green:#5bc46d;
-    --green-bg:#15271a;
-    --amber:#f4bf4f;
-    --amber-bg:#2a2110;
-    --red:#ff6b5e;
-    --red-bg:#2c1513;
-    --card:#1a1812;
-    --shadow:0 1px 2px rgba(0,0,0,.3), 0 12px 34px rgba(0,0,0,.35);
-    --radius:14px;
+    --bg:#f8f6ef;
+    --bg-soft:#efede5;
+    --ink:#17140f;
+    --ink-soft:#5f5a51;
+    --ink-faint:#918a7d;
+    --line:#ded8ca;
+    --line-strong:#c8c0b0;
+    --accent:#315f7c;
+    --accent-strong:#111827;
+    --accent-soft:#e8f0f3;
+    --green:#247343;
+    --green-bg:#e3f2e8;
+    --amber:#a06413;
+    --amber-bg:#f8ead2;
+    --red:#b83b2c;
+    --red-bg:#f7ddd9;
+    --card:#fffdf8;
+    --shadow:0 1px 2px rgba(23,20,15,.08), 0 18px 50px rgba(23,20,15,.08);
+    --radius:8px;
     --mono:"SF Mono",ui-monospace,"JetBrains Mono","Menlo",monospace;
     --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
   }
@@ -44,11 +44,12 @@
   .wrap{max-width:1080px;margin:0 auto;padding:0 28px}
   .accent{color:var(--accent)}
   .mono{font-family:var(--mono)}
+  code{overflow-wrap:anywhere}
 
   /* ---------- nav ---------- */
   nav{
     position:sticky;top:0;z-index:50;
-    background:color-mix(in srgb,var(--bg) 88%,transparent);
+    background:color-mix(in srgb,var(--bg) 92%,transparent);
     backdrop-filter:saturate(150%) blur(10px);
     border-bottom:1px solid var(--line);
   }
@@ -66,8 +67,8 @@
     padding:12px 20px;border-radius:10px;font-weight:600;font-size:15.5px;
     border:1px solid transparent;transition:.15s ease;cursor:pointer;white-space:nowrap;
   }
-  .btn-primary{background:var(--accent-strong);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4)}
-  .btn-primary:hover{background:#4f46e5;transform:translateY(-1px)}
+  .btn-primary{background:var(--accent-strong);color:#fff;box-shadow:0 1px 2px rgba(23,20,15,.18)}
+  .btn-primary:hover{background:#000;transform:translateY(-1px)}
   .btn-ghost{background:var(--card);color:var(--ink);border-color:var(--line-strong)}
   .btn-ghost:hover{border-color:var(--ink-faint);transform:translateY(-1px)}
 
@@ -77,7 +78,7 @@
     display:inline-flex;align-items:center;gap:8px;
     font-size:13.5px;font-weight:600;letter-spacing:.02em;
     color:var(--accent);background:var(--accent-soft);
-    padding:6px 13px;border-radius:999px;margin-bottom:26px;
+    padding:6px 13px;border-radius:6px;margin-bottom:26px;
   }
   h1{
     font-size:clamp(34px,6vw,58px);line-height:1.04;letter-spacing:-.028em;
@@ -90,12 +91,12 @@
   /* ---------- terminal / cockpit mock ---------- */
   .stage{margin:54px auto 0;max-width:920px}
   .term{
-    background:#131109;border:1px solid var(--line-strong);border-radius:var(--radius);
+    background:var(--card);border:1px solid var(--line-strong);border-radius:var(--radius);
     box-shadow:var(--shadow);overflow:hidden;text-align:left;
   }
   .term-bar{
     display:flex;align-items:center;gap:7px;padding:12px 16px;
-    background:var(--bg-soft);border-bottom:1px solid var(--line);
+    background:#f1eee6;border-bottom:1px solid var(--line);
   }
   .dot{width:11px;height:11px;border-radius:50%}
   .dot.r{background:#ef6b62}.dot.y{background:#f4bf4f}.dot.g{background:#5bc46d}
@@ -109,7 +110,7 @@
   .grouphdr .rule{flex:1;height:1px;background:var(--line)}
   .scard{
     border:1px solid var(--line);border-left:3px solid var(--line-strong);
-    border-radius:10px;padding:12px 14px;margin-bottom:11px;background:#1b1810;
+    border-radius:8px;padding:12px 14px;margin-bottom:11px;background:#fffaf0;
   }
   .scard.work{border-left-color:var(--green)}
   .scard.open{border-left-color:var(--amber)}
@@ -137,7 +138,7 @@
   }
   .chip{
     font-family:var(--sans);font-size:11.5px;font-weight:600;color:var(--ink-soft);
-    border:1px solid var(--line-strong);border-radius:7px;padding:4px 10px;background:#211d15;
+    border:1px solid var(--line-strong);border-radius:6px;padding:4px 10px;background:#f5f1e7;
   }
   .chip.go{color:var(--green);border-color:var(--green-bg)}
 
@@ -158,6 +159,7 @@
 
   /* ---------- two-col feature ---------- */
   .feat{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center}
+  .feat > *{min-width:0}
   .feat.flip .copy{order:2}
   @media(max-width:840px){.feat,.feat.flip{grid-template-columns:1fr;gap:30px}.feat.flip .copy{order:0}}
   .feat h3{font-size:26px;letter-spacing:-.02em;margin-bottom:8px}
@@ -168,12 +170,12 @@
   .feat li .tick{color:var(--green);font-weight:700;flex:none;margin-top:1px}
 
   /* ---------- gate callout ---------- */
-  .gate{background:linear-gradient(180deg,#15130d,#0c0b08);border:1px solid var(--line-strong);color:#f4f2ed;border-radius:18px;padding:48px;margin-top:8px;position:relative;overflow:hidden}
+  .gate{background:#11100d;border:1px solid #2b2821;color:#f4f2ed;border-radius:8px;padding:48px;margin-top:8px;position:relative;overflow:hidden}
   .gate h2{color:#fff;max-width:18ch}
-  .gate .lead{color:#bdb7ab}
+  .gate .lead{color:#c8c0b0}
   .gate-flow{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:34px}
   @media(max-width:720px){.gate{padding:30px}.gate-flow{grid-template-columns:1fr}}
-  .gate-card{background:#211e17;border:1px solid #34302618;border-color:#34302a;border-radius:12px;padding:20px}
+  .gate-card{background:#1d1a14;border:1px solid #34302a;border-radius:8px;padding:20px}
   .gate-card .gh{font-family:var(--mono);font-size:12px;letter-spacing:.05em;margin-bottom:10px}
   .gate-card.pass .gh{color:#7bd88f}
   .gate-card.stop .gh{color:#ff9b8a}
@@ -204,6 +206,7 @@
   .forms{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:38px}
   @media(max-width:840px){.forms{grid-template-columns:1fr}}
   .fcard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;display:flex;flex-direction:column}
+  .fcard,.card,.install-card,.startcard{min-width:0}
   .fcard:hover{border-color:var(--line-strong)}
   .fcard .ftop{display:flex;align-items:center;gap:9px;margin-bottom:4px}
   .fcard .femoji{font-size:20px}
@@ -214,17 +217,25 @@
     background:#0c0b08;border:1px solid var(--line);border-radius:9px;padding:14px;margin-bottom:14px;
     white-space:pre;overflow-x:auto;
   }
+  pre,.codeblock{max-width:100%}
   .fcard p{color:var(--ink-soft);font-size:13.5px}
   .v2bar{
     display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:26px;padding:22px 24px;
     background:var(--bg-soft);border:1px solid var(--line);border-radius:var(--radius);
   }
   .v2bar .vtext{flex:1;min-width:240px;color:var(--ink-soft);font-size:14.5px}
-  .v2bar code{font-family:var(--mono);font-size:12.5px;background:#0c0b08;border:1px solid var(--line);padding:2px 7px;border-radius:5px;color:var(--ink)}
+  .v2bar code{font-family:var(--mono);font-size:12.5px;background:#f8f6ef;border:1px solid var(--line);padding:2px 7px;border-radius:5px;color:var(--ink)}
+
+  /* ---------- codex/claude split ---------- */
+  .split-install{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:36px}
+  @media(max-width:840px){.split-install{grid-template-columns:1fr}}
+  .install-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+  .install-card h4{font-size:18px;letter-spacing:-.01em;margin-bottom:8px}
+  .install-card p{font-size:14.5px;color:var(--ink-soft);margin-bottom:16px}
 
   /* ---------- install / code ---------- */
   .codeblock{
-    background:#16140f;color:#e9e5db;border-radius:12px;padding:20px 22px;
+    background:#11100d;color:#e9e5db;border-radius:8px;padding:20px 22px;
     font-family:var(--mono);font-size:13.5px;line-height:1.7;overflow-x:auto;text-align:left;
   }
   .codeblock .c{color:#8b857c}
@@ -235,7 +246,7 @@
   .start{background:var(--bg-soft);border-top:1px solid var(--line)}
   .start .grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:38px}
   @media(max-width:720px){.start .grid{grid-template-columns:1fr}}
-  .startcard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:30px;display:flex;flex-direction:column}
+  .startcard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:30px;display:flex;flex-direction:column;width:100%}
   .startcard .tag{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--green);margin-bottom:14px}
   .startcard .tag.soon{color:var(--accent)}
   .startcard h4{font-size:21px;letter-spacing:-.01em;margin-bottom:10px}
@@ -266,6 +277,7 @@
     <div class="navlinks">
       <a href="#how">How it works</a>
       <a href="#gate">The gate</a>
+      <a href="#codex">Codex</a>
       <a href="/swarms/">Swarms</a>
       <a href="#cameras">Cameras</a>
       <a href="#adapters">Adapters</a>
@@ -278,12 +290,11 @@
 <!-- ================= HERO ================= -->
 <header class="hero">
   <div class="wrap">
-    <span class="eyebrow">🎼 Open-source MCP · zero dependencies</span>
-    <h1>Your agents run unattended — until something can't be undone</h1>
-    <p class="sub">Autopilot for a fleet of Claude Code agents. They fly the reversible work
-      unattended; a model-free gate stops the fleet before anything that <strong>deploys, sends,
-      deletes, or spends</strong> — and hands that one call to you. You can look away <em>because</em> it
-      can't ship without you.</p>
+    <span class="eyebrow">🎼 Open-source MCP · Claude Code + Codex</span>
+    <h1>One cockpit for your agent fleet</h1>
+    <p class="sub">Conductor watches Claude Code, Codex, and any worker with an append-only trail.
+      Reversible work can keep moving; a model-free gate stops before anything that <strong>deploys,
+      sends, deletes, or spends</strong> and hands that call to you.</p>
     <!-- ============================================================
          HERO CTA — forks on the reputation-vs-business decision.
          Variant A (reputation) is rendered live below.
@@ -301,14 +312,14 @@
       <a class="btn btn-ghost" href="#waitlist">Join the team-cockpit waitlist</a>
     </div>
     -->
-    <div class="hero-note">$ claude mcp add conductor --scope user -- node ~/conductor/mcp.js</div>
+    <div class="hero-note">$ conductor up · $ codex-conductor up · one local cockpit, no cloud service</div>
 
     <!-- cockpit mock -->
     <div class="stage">
       <div class="term">
         <div class="term-bar">
           <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-          <span class="term-title">🎼 conductor — 4 windows · last 10 min</span>
+          <span class="term-title">🎼 conductor — Claude + Codex · 5 sessions · last 10 min</span>
         </div>
         <div class="term-body">
           <div class="grouphdr">WORKING NOW <span class="rule"></span></div>
@@ -324,12 +335,12 @@
           <div class="scard work">
             <div class="scard-top">
               <span class="pip g"></span>
-              <span class="scard-title">Refactor the settlement engine</span>
+              <span class="scard-title">Patch Codex cockpit project labels</span>
               <span class="badge managed">managed</span>
-              <span class="scard-meta">x402-pact · 11s ago</span>
+              <span class="scard-meta">codex · 11s ago</span>
             </div>
-            <div class="scard-label">x402 · Pact</div>
-            <div class="scard-action"><span class="arrow">›</span> Running tests — 21 passing</div>
+            <div class="scard-label">Codex Conductor Product</div>
+            <div class="scard-action"><span class="arrow">›</span> Infers project from transcript paths — tests passing</div>
           </div>
 
           <div class="grouphdr">WAITING ON YOU <span class="rule"></span></div>
@@ -353,11 +364,11 @@
           <div class="scard open">
             <div class="scard-top">
               <span class="pip a"></span>
-              <span class="scard-title">Tech week NYC schedule planning</span>
-              <span class="scard-meta">main · 17h ago</span>
+              <span class="scard-title">Review design direction against Bicameral</span>
+              <span class="scard-meta">codex · 17h ago</span>
             </div>
-            <div class="scard-label">Good Rooms</div>
-            <div class="scard-action"><span class="arrow">›</span> Done. Here's what I built…</div>
+            <div class="scard-label">conductorMCP.com</div>
+            <div class="scard-action"><span class="arrow">›</span> Comparing site copy, cockpit mock, and install paths…</div>
           </div>
         </div>
       </div>
@@ -394,7 +405,7 @@
   <div class="wrap">
     <div class="sec-eyebrow">The problem</div>
     <h2>You can't leave an agent alone — so you babysit ten</h2>
-    <p class="lead">Agentic coding made it cheap to run five, ten, fifteen autonomous windows at once.
+    <p class="lead">Agentic coding made it cheap to run five, ten, fifteen autonomous sessions at once.
       But each one can quietly <strong>deploy, send, delete, or spend</strong> the moment it decides to —
       so you can't actually walk away. You sit there alt-tabbing, ready to yank the wheel, doing the one
       job a fleet was supposed to free you from. The bottleneck isn't compute. It's that
@@ -405,9 +416,10 @@
         <div class="kicker">Autopilot, not hands-on</div>
         <h3>Hand off the cruise; keep takeoff and landing</h3>
         <p>Conductor lets the reversible work run end-to-end — edits, tests, commits, the back-and-forth
-          a window can answer for itself. It reads the live <code class="mono">.jsonl</code> trail each
-          Claude Code window already writes under <code class="mono">~/.claude/projects/</code>, so it
-          knows what every agent is doing without you watching.</p>
+          a window can answer for itself. It reads the live <code class="mono">.jsonl</code> trails your
+          agent CLIs already write, from <code class="mono">~/.claude/projects/</code> to
+          <code class="mono">~/.codex/sessions/</code>, so it knows what every agent is doing without you
+          watching.</p>
         <ul>
           <li><span class="tick">→</span> Auto-continues the safe, reversible steps so a window never stalls waiting on a routine "yes".</li>
           <li><span class="tick">→</span> Floats the one window that actually needs you — wedged, done, or stopped at the gate — to the top.</li>
@@ -418,17 +430,17 @@
         <div class="term">
           <div class="term-bar">
             <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-            <span class="term-title">~/.claude/projects/&lt;dir&gt;/&lt;session&gt;.jsonl</span>
+            <span class="term-title">append-only trails: ~/.claude/projects + ~/.codex/sessions</span>
           </div>
           <div class="codeblock" style="border-radius:0">
 <span class="c"># discover → liveness → parse → group → status → sort</span>
 <span class="k">$</span> conductor
 <span class="c"># one row per live window, problems first</span>
 
-  <span class="p">●</span> Build SOAG grid          conv-fix · 4s
-  <span class="p">●</span> Refactor settlement      x402   · 11s
+  <span class="p">●</span> Build SOAG grid          claude · 4s
+  <span class="p">●</span> Patch Codex labels       codex  · 11s
   <span style="color:#ff9b8a">●</span> Deploy to prod?          <span style="color:#ff9b8a">GATED</span> · 1m
-  <span style="color:#f4bf4f">●</span> Tech week planning       main   · 17h
+  <span style="color:#f4bf4f">●</span> Site design review       codex  · 17h
           </div>
         </div>
       </div>
@@ -489,10 +501,10 @@
           control tools to run the fleet for you — and still can't push past the irreversibility gate.</p>
       </div>
       <div class="card">
-        <span class="ico">💬</span>
-        <h4>The skill</h4>
-        <p>Drop in the Claude Code skill and any window can tell you the fleet's state in plain English:
-          <em>“what's left across my windows?”</em> → a doing-now / done / waiting-on-you report per session.</p>
+        <span class="ico">⌘</span>
+        <h4>The Codex adapter</h4>
+        <p>Codex sessions get the same cockpit treatment: project labels, intent, last action, waiting state,
+          and managed replies. Launch <code>codex-conductor up</code> when your fleet is Codex-first.</p>
       </div>
       <div class="card">
         <span class="ico">🎛️</span>
@@ -510,13 +522,18 @@
     <div class="sec-eyebrow">The abstraction</div>
     <h2>If it narrates itself to disk, Conductor can watch it</h2>
     <p class="lead">Conductor is supervisory awareness over a fleet of semi-autonomous workers that already
-      emit an append-only trail. Claude Code is one adapter. Swap the adapter, keep the engine —
+      emit an append-only trail. Claude Code and Codex are adapters. Swap the adapter, keep the engine —
       grouping, status, and all three surfaces come free.</p>
     <div class="adtable">
       <div class="adrow head"><div>Adapter</div><div>Reads</div><div>Control</div></div>
       <div class="adrow">
         <div class="nm">claude-code</div>
         <div class="dsc">Your <code class="mono">~/.claude/projects</code> transcripts; liveness from a live <code class="mono">claude</code> process</div>
+        <div class="ctl">tmux send-keys (managed)</div>
+      </div>
+      <div class="adrow">
+        <div class="nm">codex-code</div>
+        <div class="dsc">Your <code class="mono">~/.codex/sessions</code> transcripts plus <code class="mono">session_index.jsonl</code>; infers project context even when Codex starts from home</div>
         <div class="ctl">tmux send-keys (managed)</div>
       </div>
       <div class="adrow">
@@ -539,6 +556,38 @@
       A domain fits when it has all four: many units with intent · a trail that already exists · a liveness
       signal · supervise-by-exception status. Write one file at <code class="mono">adapters/&lt;name&gt;.js</code>
       and every surface works with <code class="mono">--adapter &lt;name&gt;</code>.</p>
+  </div>
+</section>
+
+<!-- ================= CODEX ================= -->
+<section id="codex" class="divider">
+  <div class="wrap">
+    <div class="sec-eyebrow">Codex support</div>
+    <h2>Codex gets the same supervisory layer</h2>
+    <p class="lead">Codex writes durable local transcripts under <code class="mono">~/.codex/sessions</code>.
+      Conductor turns those trails into the same status model: what is working now, what is open, what is
+      waiting, and which project a session actually belongs to.</p>
+
+    <div class="split-install">
+      <div class="install-card">
+        <h4>Classic Conductor for Claude Code</h4>
+        <p>Use this when the active fleet is Claude Code windows, or when you want the broader adapter set
+          for bots, validators, MEV searchers, and sales agents.</p>
+        <div class="codeblock" style="font-size:12.5px">
+<span class="k">$</span> npm install -g conductor-cli
+<span class="k">$</span> conductor up
+<span class="k">$</span> conductor mcp</div>
+      </div>
+      <div class="install-card">
+        <h4>Codex Conductor for Codex sessions</h4>
+        <p>Use this when the work is happening in Codex. It reads Codex transcripts, resolves project labels,
+          and exposes the same cockpit and MCP control plane.</p>
+        <div class="codeblock" style="font-size:12.5px">
+<span class="k">$</span> npm install -g @yksanjo/codex-conductor
+<span class="k">$</span> codex-conductor up
+<span class="k">$</span> codex-conductor mcp</div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -678,7 +727,7 @@
         <p>Watching is read-only observation of trails that already exist — nothing leaves your laptop.
           The cockpit binds to <code class="mono">127.0.0.1</code> only.</p>
         <ul>
-          <li><span class="tick">✓</span> Reads <em>your own</em> <code class="mono">~/.claude</code> — never another user's transcripts.</li>
+          <li><span class="tick">✓</span> Reads <em>your own</em> <code class="mono">~/.claude</code> and <code class="mono">~/.codex</code> trails — never another user's transcripts.</li>
           <li><span class="tick">✓</span> State-changing requests require a local origin + CSRF header.</li>
           <li><span class="tick">✓</span> Destructive control (flatten / broadcast / close) needs a confirm token.</li>
           <li><span class="tick">✓</span> No destructive broadcast — ever. The desk-wide button is always a safe stop.</li>
@@ -710,34 +759,37 @@
          Variant A (reputation) rendered live. For Variant B (open-core),
          see the commented block at the end of this section and NOTES.md.
          ============================================================ -->
-    <h2>Two ways to run Conductor today</h2>
+    <h2>Run Conductor where your agents already work</h2>
     <div class="grid">
       <div class="startcard">
         <div class="tag">Free · open source</div>
         <h4>Add the MCP server</h4>
-        <p>Wire Conductor into Claude Code at user scope and it's available in every session. Run an
+        <p>Wire Conductor into Claude Code or Codex and make it available wherever you orchestrate. Run an
           orchestrator that flies the fleet — triaging windows, continuing the reversible work, and stopping
           dead at the gate on anything that deploys, sends, deletes, or spends.</p>
         <div class="codeblock" style="margin-bottom:20px;font-size:12.5px">
 <span class="c"># clone once</span>
 <span class="k">$</span> git clone https://github.com/yksanjo/conductor ~/conductor
 
-<span class="c"># register the MCP (user scope = everywhere)</span>
+<span class="c"># Claude Code fleet</span>
 <span class="k">$</span> claude mcp add conductor --scope user \
-      -- node ~/conductor/mcp.js</div>
+      -- node ~/conductor/mcp.js
+
+<span class="c"># Codex fleet</span>
+<span class="k">$</span> codex-conductor mcp</div>
         <a class="btn btn-primary" href="https://github.com/yksanjo/conductor">Get the MCP →</a>
       </div>
       <div class="startcard">
         <div class="tag soon">Visual · 1 command</div>
         <h4>Launch the cockpit</h4>
         <p>Prefer to watch? <code class="mono">npm link</code> puts a global <code class="mono">conductor</code>
-          on your PATH — no build, no dependencies — then one command opens the live web dashboard in your
-          browser, grouped by status and refreshing every 4s.</p>
+          on your PATH — no build, no dependencies. Use <code class="mono">conductor up</code> for Claude Code
+          fleets or <code class="mono">codex-conductor up</code> for Codex fleets.</p>
         <div class="codeblock" style="margin-bottom:20px;font-size:12.5px">
 <span class="k">$</span> cd ~/conductor && npm link
 <span class="k">$</span> conductor            <span class="c"># glance: table</span>
-<span class="k">$</span> conductor up         <span class="c"># the visual cockpit</span>
-<span class="k">$</span> conductor say soag yes  <span class="c"># reply</span></div>
+<span class="k">$</span> conductor up         <span class="c"># Claude cockpit</span>
+<span class="k">$</span> codex-conductor up   <span class="c"># Codex cockpit</span></div>
         <a class="btn btn-ghost" href="https://github.com/yksanjo/conductor#usage">Read the docs →</a>
       </div>
     </div>
@@ -769,9 +821,9 @@
     </details>
     <details>
       <summary>Does it need me to instrument my agents?</summary>
-      <p>No. It reads the <code>.jsonl</code> trail Claude Code already writes under
-        <code>~/.claude/projects/</code>. Zero instrumentation, zero new infrastructure, zero dependencies.
-        Other workers (bots, validators) just need a small adapter file.</p>
+      <p>No. It reads the <code>.jsonl</code> trails your tools already write, including
+        <code>~/.claude/projects/</code> and <code>~/.codex/sessions/</code>. Zero instrumentation, zero new
+        infrastructure, zero dependencies. Other workers just need a small adapter file.</p>
     </details>
     <details>
       <summary>Can it ship something on its own?</summary>
@@ -783,7 +835,7 @@
     <details>
       <summary>Is my code or my transcripts sent anywhere?</summary>
       <p>No. Everything is local-first. The cockpit binds to <code>127.0.0.1</code>, reads only your own
-        <code>~/.claude</code>, and state-changing requests require a local origin plus a CSRF header.
+        <code>~/.claude</code> / <code>~/.codex</code>, and state-changing requests require a local origin plus a CSRF header.
         Run it for yourself, not as a service.</p>
     </details>
     <details>
@@ -801,6 +853,7 @@
     <div>🎼 conductor · fly the fleet hands-off, until it needs you · MIT</div>
     <div class="flinks">
       <a href="https://github.com/yksanjo/conductor">GitHub</a>
+      <a href="https://github.com/yksanjo/codex-conductor">Codex Conductor</a>
       <a href="https://github.com/yksanjo/conductor2">Conductor V2</a>
       <a href="https://github.com/yksanjo/conductor-camera-monitor">Camera Monitor</a>
       <a href="https://github.com/yksanjo/conductor#honest-limits-v1">Honest limits</a>
