@@ -5,7 +5,7 @@ dependencies, no images — the cockpit is rendered in CSS).
 
 Modeled on the bicameral-ai.com structure: light editorial shell → live cockpit mock
 → stats → the problem → the irreversibility gate → three surfaces → adapter table
-→ Codex support → local-first security → get-started → FAQ.
+→ Codex support → unified memory MCP → local-first security → get-started → FAQ.
 
 ## Preview locally
 

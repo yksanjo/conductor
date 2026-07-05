@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Conductor — cockpit and MCP for Claude Code, Codex, and agent fleets</title>
-<meta name="description" content="Conductor watches Claude Code, Codex, and other agent fleets from one local cockpit. A model-free gate stops before anything that deploys, sends, deletes, or spends." />
+<title>Conductor — cockpit, memory, and MCP for Claude Code, Codex, and agent fleets</title>
+<meta name="description" content="Conductor watches Claude Code, Codex, and other agent fleets from one local cockpit. Add an explicit memory MCP vault so agents can share context while a model-free gate stops irreversible actions." />
 <meta property="og:title" content="Conductor — one cockpit for Claude Code, Codex, and agent fleets" />
 <meta property="og:description" content="Local cockpit and MCP server for Claude Code, Codex, and other agent fleets. Reversible work can keep moving; irreversible actions stop at a model-free gate you control." />
 <meta property="og:type" content="website" />
@@ -56,7 +56,7 @@
   nav .wrap{display:flex;align-items:center;justify-content:space-between;height:62px}
   .brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:18px;letter-spacing:-.01em}
   .brand .glyph{font-size:20px}
-  .navlinks{display:flex;align-items:center;gap:26px;font-size:15px;color:var(--ink-soft)}
+  .navlinks{display:flex;align-items:center;gap:22px;font-size:15px;color:var(--ink-soft)}
   .navlinks a:hover{color:var(--ink)}
   .navlinks .cta{color:var(--accent);font-weight:600}
   @media(max-width:720px){.navlinks a:not(.cta){display:none}}
@@ -226,6 +226,23 @@
   .v2bar .vtext{flex:1;min-width:240px;color:var(--ink-soft);font-size:14.5px}
   .v2bar code{font-family:var(--mono);font-size:12.5px;background:#f8f6ef;border:1px solid var(--line);padding:2px 7px;border-radius:5px;color:var(--ink)}
 
+  /* ---------- memory vault ---------- */
+  .memory-map{display:grid;grid-template-columns:1fr 1.05fr;gap:24px;margin-top:38px;align-items:stretch}
+  @media(max-width:840px){.memory-map{grid-template-columns:1fr}}
+  .memory-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+  .memory-panel h4{font-size:18px;letter-spacing:-.01em;margin-bottom:10px}
+  .memory-panel p{color:var(--ink-soft);font-size:14.5px;margin-bottom:16px}
+  .memory-tools{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:16px}
+  @media(max-width:520px){.memory-tools{grid-template-columns:1fr}}
+  .toolpill{font-family:var(--mono);font-size:12.5px;color:var(--accent);background:var(--accent-soft);border:1px solid #d4e2e7;border-radius:6px;padding:8px 10px;min-height:40px;display:flex;align-items:center}
+  .flowline{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:14px 0}
+  .flowline:first-of-type{padding-top:2px}
+  .flowline:last-child{border-bottom:0;padding-bottom:0}
+  .flowmark{width:32px;height:32px;border-radius:8px;background:var(--bg-soft);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;color:var(--accent);flex:none}
+  .flowcopy{min-width:0}
+  .flowcopy strong{display:block;font-size:14.5px}
+  .flowcopy span{display:block;color:var(--ink-soft);font-size:13px}
+
   /* ---------- codex/claude split ---------- */
   .split-install{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:36px}
   @media(max-width:840px){.split-install{grid-template-columns:1fr}}
@@ -278,6 +295,7 @@
       <a href="#how">How it works</a>
       <a href="#gate">The gate</a>
       <a href="#codex">Codex</a>
+      <a href="#memory">Memory</a>
       <a href="/swarms/">Swarms</a>
       <a href="#cameras">Cameras</a>
       <a href="#adapters">Adapters</a>
@@ -294,7 +312,8 @@
     <h1>One cockpit for your agent fleet</h1>
     <p class="sub">Conductor watches Claude Code, Codex, and any worker with an append-only trail.
       Reversible work can keep moving; a model-free gate stops before anything that <strong>deploys,
-      sends, deletes, or spends</strong> and hands that call to you.</p>
+      sends, deletes, or spends</strong> and hands that call to you. Add the memory MCP when the fleet
+      needs shared context that survives the current window.</p>
     <!-- ============================================================
          HERO CTA — forks on the reputation-vs-business decision.
          Variant A (reputation) is rendered live below.
@@ -591,6 +610,79 @@
   </div>
 </section>
 
+<!-- ================= UNIFIED MEMORY ================= -->
+<section id="memory" class="divider">
+  <div class="wrap">
+    <div class="sec-eyebrow">Unified memory · companion MCP</div>
+    <h2>Give the fleet one explicit memory vault</h2>
+    <p class="lead">Conductor tells you what every agent is doing. The companion memory MCP gives those
+      agents one shared place to store durable context: preferences, project decisions, recurring workflows,
+      known pitfalls, and team rules that should not disappear when a window closes.</p>
+
+    <div class="memory-map">
+      <div class="memory-panel">
+        <h4>One local vault, many MCP clients</h4>
+        <p>Memory stays in a user-controlled vault under <code class="mono">~/.unified-memory-mcp</code>.
+          Codex connects over stdio. ChatGPT apps and remote agents can use the same tools through the
+          optional Streamable HTTP endpoint when you put it behind HTTPS and auth.</p>
+        <div class="flowline">
+          <div class="flowmark">01</div>
+          <div class="flowcopy">
+            <strong>Codex and Conductor sessions search first</strong>
+            <span>Relevant preferences and project context come back as explicit records, not vague recall.</span>
+          </div>
+        </div>
+        <div class="flowline">
+          <div class="flowmark">02</div>
+          <div class="flowcopy">
+            <strong>Agents propose stable memories</strong>
+            <span>Store only things worth reusing: decisions, workflows, conventions, and durable context.</span>
+          </div>
+        </div>
+        <div class="flowline">
+          <div class="flowmark">03</div>
+          <div class="flowcopy">
+            <strong>You can inspect and delete the source of truth</strong>
+            <span>The vault is plain JSON plus an audit log. It is not hidden model memory.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="memory-panel">
+        <h4>The memory tool surface</h4>
+        <p>The MCP exposes small, boring tools. That keeps orchestration predictable and lets each client
+          decide when it should read, write, or forget context.</p>
+        <div class="memory-tools">
+          <div class="toolpill">remember</div>
+          <div class="toolpill">search_memory</div>
+          <div class="toolpill">list_memories</div>
+          <div class="toolpill">get_memory</div>
+          <div class="toolpill">update_memory</div>
+          <div class="toolpill">forget_memory</div>
+        </div>
+        <div class="codeblock" style="margin-top:20px;font-size:12.5px">
+<span class="c"># clone the companion memory MCP</span>
+<span class="k">$</span> git clone https://github.com/yksanjo/unified-memory-mcp ~/unified-memory-mcp
+<span class="k">$</span> cd ~/unified-memory-mcp &amp;&amp; npm install
+
+<span class="c"># add it to Codex</span>
+<span class="k">$</span> codex mcp add unified_memory \
+      --env MEMORY_MCP_HOME=$HOME/.unified-memory-mcp \
+      -- node ~/unified-memory-mcp/src/server.js</div>
+      </div>
+    </div>
+
+    <div class="v2bar">
+      <div class="vtext">
+        <strong style="color:var(--ink)">Use memory for context, not authority.</strong> Required repo rules
+        still belong in <code>AGENTS.md</code> or checked-in docs. Never store secrets, tokens, private keys,
+        or raw sensitive personal data in the vault.
+      </div>
+      <a class="btn btn-primary" href="https://github.com/yksanjo/unified-memory-mcp">Get Memory MCP →</a>
+    </div>
+  </div>
+</section>
+
 <!-- ================= SWARMS / FORMATIONS (V2) ================= -->
 <section id="swarms" class="divider">
   <div class="wrap">
@@ -728,6 +820,7 @@
           The cockpit binds to <code class="mono">127.0.0.1</code> only.</p>
         <ul>
           <li><span class="tick">✓</span> Reads <em>your own</em> <code class="mono">~/.claude</code> and <code class="mono">~/.codex</code> trails — never another user's transcripts.</li>
+          <li><span class="tick">✓</span> Unified memory is opt-in and explicit — a local vault, not hidden cross-product model memory.</li>
           <li><span class="tick">✓</span> State-changing requests require a local origin + CSRF header.</li>
           <li><span class="tick">✓</span> Destructive control (flatten / broadcast / close) needs a confirm token.</li>
           <li><span class="tick">✓</span> No destructive broadcast — ever. The desk-wide button is always a safe stop.</li>
@@ -839,6 +932,12 @@
         Run it for yourself, not as a service.</p>
     </details>
     <details>
+      <summary>Is unified memory the same as ChatGPT or Codex memory?</summary>
+      <p>No. The memory MCP is an explicit vault you own and inspect. It gives MCP-aware clients a shared
+        <code>remember</code> / <code>search_memory</code> surface, while built-in product memory remains separate.
+        Use it for stable context and preferences; keep mandatory rules in checked-in docs.</p>
+    </details>
+    <details>
       <summary>What about windows I opened by hand?</summary>
       <p>Watched, always. Controlled, only if you <code>adopt</code> them — Conductor forks the session into
         a managed tmux window (full history intact) so it can inject replies. Plain terminals the OS won't
@@ -854,6 +953,7 @@
     <div class="flinks">
       <a href="https://github.com/yksanjo/conductor">GitHub</a>
       <a href="https://github.com/yksanjo/codex-conductor">Codex Conductor</a>
+      <a href="https://github.com/yksanjo/unified-memory-mcp">Memory MCP</a>
       <a href="https://github.com/yksanjo/conductor2">Conductor V2</a>
       <a href="https://github.com/yksanjo/conductor-camera-monitor">Camera Monitor</a>
       <a href="https://github.com/yksanjo/conductor#honest-limits-v1">Honest limits</a>
