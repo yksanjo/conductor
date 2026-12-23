@@ -51,5 +51,10 @@ Output format:
   (file touched but last real activity is hours ago) — say which.
 - Keep it scannable. One screen. The user is triaging 5-10 windows, not reading essays.
 - If `count` is 0, say no other windows are active and suggest `--minutes 60` / `--all`.
-- This is read-only. You cannot send commands into the other windows (that's a future
-  Conductor phase). If the user asks you to act on one, tell them to switch to it.
+- This skill itself is read-only — it never types into the other windows. But Conductor
+  DOES ship control: if the user asks you to act on a window, point them at
+  `conductor run <label>` (launch managed), `conductor say <label> <text>` (reply), and
+  `conductor adopt <id>` (take an existing window under management) — or, if this session
+  has the `conductor` MCP, use its control tools (`reply_to_session`, `auto_continue`,
+  `send_key`, `run_window`). `auto_continue` runs under the irreversibility gate: it
+  refuses to auto-approve deploy/send/delete/spend and hands those back to the human.

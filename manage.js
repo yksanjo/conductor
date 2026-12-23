@@ -5,7 +5,9 @@
 // only reliable channel is tmux send-keys. Conductor therefore "manages" windows it
 // launches into a dedicated tmux session ("conductor"), one window per label. It records
 // each window's transcript sessionId so the cockpit can attach reply buttons to the right
-// card. All tmux calls use arg arrays (no shell), so reply text is never interpolated.
+// card. All tmux calls use arg arrays; on the REPLY path text rides send-keys -l (literal,
+// never interpolated). The LAUNCH path is the one place a command line is typed into a
+// shell — run() shell-quotes each arg before sending it.
 
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +17,9 @@ const { spawnSync } = require('child_process');
 const HOME = os.homedir();
 const REG_FILE = path.join(HOME, '.conductor', 'managed.json');
 const PROJECTS_DIR = path.join(HOME, '.claude', 'projects');
-const SESSION = 'conductor'; // tmux session that holds all managed windows
+// tmux session that holds all managed windows. Env-overridable so tests can run against a
+// throwaway session instead of the user's real one.
+const SESSION = process.env.CONDUCTOR_TMUX_SESSION || 'conductor';
 
 function tmux(args, opts = {}) {
   const r = spawnSync('tmux', args, { encoding: 'utf8', ...opts });
@@ -36,10 +40,24 @@ function saveReg(reg) {
   fs.writeFileSync(REG_FILE, JSON.stringify(reg, null, 2));
 }
 
-function folderFor(cwd) { return path.join(PROJECTS_DIR, cwd.replace(/\//g, '-')); }
+// Claude Code names a transcript dir by replacing EVERY non-alphanumeric code unit of the cwd
+// with '-' (runs not collapsed) — not just slashes. A '/'-only transform silently loses any window
+// whose cwd contains '.', '_', a space, or non-ASCII.
+function folderFor(cwd) { return path.join(PROJECTS_DIR, cwd.replace(/[^A-Za-z0-9]/g, '-')); }
 function jsonlSet(cwd) {
   try { return new Set(fs.readdirSync(folderFor(cwd)).filter((f) => f.endsWith('.jsonl'))); }
   catch { return new Set(); }
+}
+
+// Synchronous sleep without spawning a process — deliver()/sayAll() settle for CONFIRM_MS on the
+// single-threaded server, and a spawnSync('sleep') per call was a process storm for no reason.
+function sleepMs(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+
+// Quote one arg for the launch command line (which IS typed into a shell — see run()). Plain
+// args stay bare; anything else rides single quotes with embedded ' escaped.
+function shq(a) {
+  a = String(a);
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`;
 }
 
 function sessionExists() { return tmux(['has-session', '-t', SESSION]).code === 0; }
@@ -68,9 +86,10 @@ function run(label, claudeArgs, cwd, opts = {}) {
     if (r.code !== 0) return { ok: false, error: 'tmux new-window failed: ' + r.err };
   }
 
-  // Start the program inside the pane (typed into the shell so it stays visible). opts.cmd
-  // defaults to "claude" — overridable for tests / launching other CLIs.
-  const cmd = [opts.cmd || 'claude', ...(claudeArgs || [])].join(' ');
+  // Start the program inside the pane (typed into the shell so it stays visible — the one path
+  // where text meets a shell, so every arg is quoted). opts.cmd defaults to "claude" —
+  // overridable for tests / launching other CLIs.
+  const cmd = [opts.cmd || 'claude', ...(claudeArgs || []).map(shq)].join(' ');
   tmux(['send-keys', '-t', target(name), '-l', '--', cmd]);
   tmux(['send-keys', '-t', target(name), 'Enter']);
 
@@ -84,7 +103,7 @@ function run(label, claudeArgs, cwd, opts = {}) {
       if (trustPromptShowing(name)) answerTrust(name);
       const fresh = [...jsonlSet(cwd)].filter((f) => !before.has(f));
       if (fresh.length) { sessionId = fresh[0].replace(/\.jsonl$/, ''); break; }
-      spawnSync('sleep', ['0.5']);
+      sleepMs(500);
     }
   }
 
@@ -121,9 +140,15 @@ function uniqueLabel(base, sessionId) {
 // The "trust this folder?" prompt: detect it and accept the default (highlighted "Yes")
 // with Enter. Only sends Enter when the prompt is actually showing, so it can't fire a
 // stray keystroke into an already-trusted session.
+//
+// Claude's prompts/menus/footer always render in the bottom rows of the pane. Match against
+// only the last N lines, never the whole scrollback — otherwise a session whose visible
+// TRANSCRIPT merely *discusses* "trust this folder" (e.g. a window reviewing this code) would
+// be misread as sitting at the trust prompt, and we'd fire a stray Enter into a live turn.
+function tailLines(s, n = 16) { const a = String(s).split('\n'); return a.slice(Math.max(0, a.length - n)).join('\n'); }
 function trustPromptShowing(label) {
   const r = tmux(['capture-pane', '-p', '-t', target(label)]);
-  return r.code === 0 && /trust this folder|Yes, I trust|safety check/i.test(r.out);
+  return r.code === 0 && /trust this folder|Yes, I trust|safety check/i.test(tailLines(r.out));
 }
 function answerTrust(label) { return key(label, 'Enter'); }
 
@@ -133,19 +158,35 @@ function answerTrust(label) { return key(label, 'Enter'); }
 //            ("Resume from summary / full session as-is / don't ask"). Recently-active cards
 //            are exactly these large sessions — the old trust-only handler never answered this
 //            menu, so adopting hung here and the reply was typed into it.
+//   menu   = a turn-time permission menu ("Do you want to run this command? ❯ 1. Yes"). Typed
+//            text lands as a menu SELECTION, not a reply — so this used to fall through to
+//            busy (or worse, ready) and a reply got eaten by the menu.
 //   busy   = booting, loading history, or compacting — not safe to type into yet
-//   ready  = Claude's prompt box is up and will accept a reply
+//   running= a turn is in progress ("esc to interrupt"). The input box may look empty (Claude lets
+//            you QUEUE a line), but the contract for "ready" is "will accept a reply now", and
+//            confirmDelivery reads the same "esc to interrupt" marker as "a turn is running" — so
+//            classifying a running turn as ready made the two disagree. Treated as not-ready.
+//   ready  = Claude's prompt box is up and idle; a reply starts a fresh turn
 //   gone   = the window/pane no longer exists
+// Pure classifier (testable without a live pane): given the bottom rows of a captured pane,
+// return its stage. paneStage() is the live wrapper that captures + tails + calls this.
+function classifyPane(s) {
+  if (/trust this folder|Yes, I trust|safety check/i.test(s)) return 'trust';
+  if (/Resume from summary|Resume full session as-is/i.test(s)) return 'resume';
+  // After trust/resume (both also render a "❯ 1." option list) — a permission menu must win
+  // over running/ready: whatever else the pane shows, typing into it selects a menu item.
+  if (/Do you want to (create|make|edit|run|proceed|allow)/i.test(s)
+      || /❯\s*1\.\s*(Yes|Allow)/i.test(s)) return 'menu';
+  if (/Compacting conversation/i.test(s)) return 'busy';
+  if (/esc to interrupt/i.test(s)) return 'running';        // a turn is in progress — not ready
+  if (/\? for shortcuts|shift\+tab to cycle|auto mode on/i.test(s)
+      || /^\s*[│|]?\s*[❯>]\s*$/m.test(s)) return 'ready';   // idle footer hints, or an empty prompt caret
+  return 'busy';                                            // unknown / still loading
+}
 function paneStage(label) {
   const r = tmux(['capture-pane', '-p', '-t', target(label)]);
   if (r.code !== 0) return 'gone';
-  const s = r.out;
-  if (/trust this folder|Yes, I trust|safety check/i.test(s)) return 'trust';
-  if (/Resume from summary|Resume full session as-is/i.test(s)) return 'resume';
-  if (/Compacting conversation/i.test(s)) return 'busy';
-  if (/\? for shortcuts|shift\+tab to cycle|auto mode on|esc to interrupt/i.test(s)
-      || /^\s*[│|]?\s*[❯>]\s*$/m.test(s)) return 'ready';   // footer hints, or an empty prompt caret
-  return 'busy';                                            // unknown / still loading
+  return classifyPane(tailLines(r.out));   // classify the bottom rows, not transcript content
 }
 
 // Answer the resume picker by selecting "Resume full session as-is" (one Down from the
@@ -165,15 +206,22 @@ function sendIfReady(label, text) {
   if (!hasTmux()) return { ok: false, label: sanitize(label), status: 'error', error: 'tmux not installed' };
   const name = sanitize(label);
   if (!windowAlive(name)) return { ok: false, label: name, status: 'gone' };
-  const stage = paneStage(name);
-  // Typing into the folder-trust prompt, the resume picker, or a busy/compacting pane is exactly
-  // how a broadcast silently lands in the wrong place — refuse, and report the stage so the cockpit
-  // can flag "⏸ trust prompt" / "busy" on that card instead of claiming success.
-  if (stage !== 'ready') return { ok: false, label: name, status: stage === 'gone' ? 'gone' : 'skipped', stage };
+  // One capture serves both the readiness gate and confirmDelivery's before/after comparison.
+  const cap = tmux(['capture-pane', '-p', '-t', target(name)]);
+  const stage = cap.code !== 0 ? 'gone' : classifyPane(tailLines(cap.out));
+  // Typing into the folder-trust prompt, the resume picker, a permission menu, a running turn, or
+  // a busy/compacting pane is exactly how a broadcast silently lands in the wrong place — refuse,
+  // and report the stage so the cockpit can flag "⏸ trust prompt" / "busy" instead of claiming success.
+  if (stage !== 'ready') {
+    const rec = { ok: false, label: name, status: stage === 'gone' ? 'gone' : 'skipped', stage };
+    // A menu would eat the text as a SELECTION — say exactly what to do instead.
+    if (stage === 'menu') rec.error = "pane is at a permission menu — approve or deny it, don't type into it";
+    return rec;
+  }
   tmux(['send-keys', '-t', target(name), '-l', '--', String(text)]);
   const r = tmux(['send-keys', '-t', target(name), 'Enter']);
   if (r.code !== 0) return { ok: false, label: name, status: 'error', stage: 'ready', error: r.err };
-  return { ok: true, label: name, status: 'pending', stage: 'ready' };
+  return { ok: true, label: name, status: 'pending', stage: 'ready', pre: cap.out };
 }
 
 // Phase 2: read the pane back and upgrade a 'pending' record to 'started' (the turn is visibly
@@ -183,8 +231,14 @@ function sendIfReady(label, text) {
 // only produced false "unverified" alarms on prompts that were actually accepted.
 function confirmDelivery(rec) {
   if (!rec || rec.status !== 'pending') return rec;
+  const MARKER = /esc to interrupt|Compacting conversation/i;
   const after = tmux(['capture-pane', '-p', '-t', target(rec.label)]);
-  const running = after.code === 0 && /esc to interrupt|Compacting conversation/i.test(after.out);
+  const now = after.code === 0 && MARKER.test(after.out);
+  // The marker can be left over from a PRIOR turn (echoed transcript text on the visible screen),
+  // so presence alone is a false positive: only a TRANSITION — absent in the pre-send capture,
+  // present now — confirms THIS send started a turn. Fall back to presence when pre-capture failed.
+  const was = typeof rec.pre === 'string' ? MARKER.test(rec.pre) : null;
+  const running = now && (was === null || !was);
   return { ...rec, status: running ? 'started' : 'sent' };
 }
 
@@ -194,7 +248,7 @@ function confirmDelivery(rec) {
 function deliver(label, text) {
   const rec = sendIfReady(label, text);
   if (rec.status !== 'pending') return rec;
-  spawnSync('sleep', [String(CONFIRM_MS / 1000)]);
+  sleepMs(CONFIRM_MS);
   return confirmDelivery(rec);
 }
 
@@ -212,7 +266,7 @@ function sayAll(payload) {
   } else {
     results = ws.map((w) => sendIfReady(w.label, payload.text || ''));   // fire all — no per-window wait
     if (results.some((r) => r.status === 'pending')) {
-      spawnSync('sleep', [String(CONFIRM_MS / 1000)]);                   // settle ONCE for the whole batch
+      sleepMs(CONFIRM_MS);                                               // settle ONCE for the whole batch
       results = results.map(confirmDelivery);
     }
   }
@@ -295,8 +349,12 @@ function deliverAdopted(label, text) {
         if (text && text.trim() && !delivered) { delivered = true; say(label, text); }
         return;                                       // done
       }
-      return setTimeout(tick, 700);                   // busy / still loading
-    } catch { /* ignore */ }
+      return setTimeout(tick, 700);                   // busy / running / still loading
+    } catch {
+      // A transient tmux hiccup must not end the loop — keep polling until the deadline,
+      // or the adopted window silently never gets its reply.
+      return setTimeout(tick, 700);
+    }
   })();
 }
 
@@ -306,22 +364,32 @@ function stop(label) {
   const reg = loadReg();
   delete reg.windows[name];
   saveReg(reg);
-  return { ok: r.code === 0, label: name };
+  // Carry the reason on failure so callers (cli, cockpit) can say WHY instead of a bare no.
+  return r.code === 0
+    ? { ok: true, label: name }
+    : { ok: false, label: name, error: r.err || `no live managed window "${name}"` };
 }
 
 // Late-bind a window's sessionId: claude only writes a transcript once you send the first
-// prompt (not at launch / trust prompt), so run()'s capture often misses it. Find the
-// newest .jsonl in the window's cwd created at/after launch.
-function resolveSession(w) {
+// prompt (not at launch / trust prompt), so run()'s capture often misses it.
+//
+// N windows launched into ONE cwd at ~one instant used to all bind to the *newest* .jsonl in
+// that cwd, collapsing onto a single transcript — the cockpit could then only control one of
+// them. Now we (a) skip transcripts already claimed by another registry entry, and (b) pick the
+// OLDEST qualifying transcript (the one created nearest this window's launch) rather than the
+// newest. Resolving windows in launch order (see listManaged) lets earlier windows claim their
+// earlier transcripts first, so N windows map to N distinct sessions.
+function resolveSession(w, claimed) {
   if (w.sessionId) return w.sessionId;
   try {
     const dir = folderFor(w.cwd);
     const files = fs.readdirSync(dir)
       .filter((f) => f.endsWith('.jsonl'))
-      .map((f) => ({ f, m: fs.statSync(path.join(dir, f)).mtimeMs }))
+      .map((f) => ({ id: f.replace(/\.jsonl$/, ''), m: fs.statSync(path.join(dir, f)).mtimeMs }))
       .filter((x) => x.m >= (w.created || 0) - 1500)
-      .sort((a, b) => b.m - a.m);
-    if (files.length) return files[0].f.replace(/\.jsonl$/, '');
+      .filter((x) => !claimed || !claimed.has(x.id))
+      .sort((a, b) => a.m - b.m);
+    if (files.length) return files[0].id;
   } catch { /* ignore */ }
   return null;
 }
@@ -331,10 +399,15 @@ function listManaged() {
   const reg = loadReg();
   const out = [];
   let changed = false;
-  for (const name of Object.keys(reg.windows)) {
+  // Resolve in launch order, tracking already-bound sessionIds, so same-cwd windows never
+  // collapse N windows onto one transcript.
+  const names = Object.keys(reg.windows).sort((a, b) => (reg.windows[a].created || 0) - (reg.windows[b].created || 0));
+  const claimed = new Set();
+  for (const name of names) { const sid = reg.windows[name].sessionId; if (sid) claimed.add(sid); }
+  for (const name of names) {
     const w = reg.windows[name];
     if (!windowAlive(name)) { delete reg.windows[name]; changed = true; continue; }
-    if (!w.sessionId) { const sid = resolveSession(w); if (sid) { w.sessionId = sid; changed = true; } }
+    if (!w.sessionId) { const sid = resolveSession(w, claimed); if (sid) { w.sessionId = sid; claimed.add(sid); changed = true; } }
     out.push({ ...w, alive: true });
   }
   if (changed) saveReg(reg);
@@ -351,4 +424,4 @@ function managedBySession() {
   return map;
 }
 
-module.exports = { run, adopt, uniqueLabel, say, deliver, sayAll, key, stop, openTerminal, listManaged, managedBySession, attachCommand, trustPromptShowing, paneStage, resumeFull, answerTrust, deliverAdopted, sanitize, hasTmux, SESSION, REG_FILE };
+module.exports = { run, adopt, uniqueLabel, say, deliver, sayAll, key, stop, openTerminal, listManaged, managedBySession, attachCommand, trustPromptShowing, paneStage, resumeFull, answerTrust, deliverAdopted, sanitize, windowAlive, tailLines, classifyPane, resolveSession, hasTmux, SESSION, REG_FILE };

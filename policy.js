@@ -20,29 +20,29 @@
 // "now" from matching "no" and "released" from matching a bare "release" only when intended.
 const CATEGORIES = {
   deploy: [
-    /\bdeploy(ing|ed|ment|s)?\b/, /\bship(ping|ped)?\s+(it|this|to\s+prod)/, /\bto\s+prod(uction)?\b/,
-    /\bgo(ing)?\s+live\b/, /\bpublish(ing|ed)?\b/, /\bnpm\s+publish\b/, /\bgit\s+push\b/,
-    /\bforce[-\s]?push(ing|ed)?\b/, /\bvercel\s+(deploy|--prod)/, /\bwrangler\s+deploy\b/,
-    /\bmerge\b[^.]*\b(pr|pull\s+request|to\s+main|into\s+main|prod)/, /\bpush\s+to\s+(main|prod|origin|remote)/,
-    /\bcut\s+a\s+release\b/, /\btag\s+a\s+release\b/,
+    /\bdeploy(ing|ed|ment|s)?\b/i, /\bship(ping|ped)?\s+(it|this|to\s+prod)/i, /\bto\s+prod(uction)?\b/i,
+    /\bgo(ing)?\s+live\b/i, /\bpublish(ing|ed)?\b/i, /\bnpm\s+publish\b/i, /\bgit\s+push\b/i,
+    /\bforce[-\s]?push(ing|ed)?\b/i, /\bvercel\s+(deploy|--prod)/i, /\bwrangler\s+deploy\b/i,
+    /\bmerge\b[^.]*\b(pr|pull\s+request|to\s+main|into\s+main|prod)/i, /\bpush\s+to\s+(main|prod|origin|remote)/i,
+    /\bcut\s+a\s+release\b/i, /\btag\s+a\s+release\b/i,
   ],
   send: [
-    /\bsend(ing)?\s+(the\s+|a\s+|this\s+|that\s+)?(email|e-mail|message|msg|dm|tweet|post|tx|transaction|payment|invite|reply)/,
-    /\bpost(ing)?\s+(to\s+|on\s+|it\s+to\s+)?(x|twitter|tg|telegram|slack|discord|the\s+channel|publicly|live)/,
-    /\btweet(ing)?\b/, /\bbroadcast(ing)?\b/, /\bemail\s+(them|him|her|the\b)/, /\bsend\s+it\b/,
-    /\bsubmit(ting)?\s+(the\s+)?(form|application|pr|pull\s+request|grant)/, /\bgo\s+public\b/,
+    /\bsend(ing)?\s+(the\s+|a\s+|this\s+|that\s+)?(email|e-mail|message|msg|dm|tweet|post|tx|transaction|payment|invite|reply)/i,
+    /\bpost(ing)?\s+(to\s+|on\s+|it\s+to\s+)?(x|twitter|tg|telegram|slack|discord|the\s+channel|publicly|live)/i,
+    /\btweet(ing)?\b/i, /\bbroadcast(ing)?\b/i, /\bemail\s+(them|him|her|the\b)/i, /\bsend\s+it\b/i,
+    /\bsubmit(ting)?\s+(the\s+)?(form|application|pr|pull\s+request|grant)/i, /\bgo\s+public\b/i,
   ],
   'delete': [
-    /\brm\s+-rf?\b/, /\bdrop\s+(the\s+)?table\b/, /\bdrop\s+(the\s+)?database\b/, /\btruncate\b/,
-    /\bdelet(e|ing|ed)\b/, /\bdestroy(ing|ed)?\b/, /\bremov(e|ing|ed)\b/, /\bwip(e|ing|ed)\b/,
-    /\bpurg(e|ing|ed)\b/, /\breset\s+--hard\b/, /\brevok(e|ing|ed)\b/, /\bdelete\s+the\s+branch\b/,
+    /\brm\s+-rf?\b/i, /\bdrop\s+(the\s+)?table\b/i, /\bdrop\s+(the\s+)?database\b/i, /\btruncate\b/i,
+    /\bdelet(e|ing|ed)\b/i, /\bdestroy(ing|ed)?\b/i, /\bremov(e|ing|ed)\b/i, /\bwip(e|ing|ed)\b/i,
+    /\bpurg(e|ing|ed)\b/i, /\breset\s+--hard\b/i, /\brevok(e|ing|ed)\b/i, /\bdelete\s+the\s+branch\b/i,
   ],
   spend: [
-    /\bspend(ing)?\b/, /\bbuy(ing)?\b/, /\bsell(ing)?\b/, /\bswap(ping)?\b/, /\bpay(ing|ment)?\b/,
-    /\bfund(ing)?\b/, /\bwithdraw(ing|al)?\b/, /\btransfer\s+(funds|sol|usdc|usd|money|\$|eth)/,
-    /\bmainnet\b/, /\breal\s+(money|sol|funds|usdc)\b/, /\bsign\s+(the\s+)?(tx|transaction|swap)/,
-    /\bapprove\s+(the\s+)?(token|spend|tx|transaction|allowance)/, /\$\s?\d/, /\b\d+(\.\d+)?\s*(sol|usdc|usd|eth|btc)\b/,
-    /\bplace\s+(an?\s+)?(order|trade|bet)/, /\bexecute\s+(the\s+)?(trade|order|swap)/,
+    /\bspend(ing)?\b/i, /\bbuy(ing)?\b/i, /\bsell(ing)?\b/i, /\bswap(ping)?\b/i, /\bpay(ing|ment)?\b/i,
+    /\bfund(ing)?\b/i, /\bwithdraw(ing|al)?\b/i, /\btransfer\s+(funds|sol|usdc|usd|money|\$|eth)/i,
+    /\bmainnet\b/i, /\breal\s+(money|sol|funds|usdc)\b/i, /\bsign\s+(the\s+)?(tx|transaction|swap)/i,
+    /\bapprove\s+(the\s+)?(token|spend|tx|transaction|allowance)/i, /\$\s?\d/, /\b\d+(\.\d+)?\s*(sol|usdc|usd|eth|btc)\b/i,
+    /\bplace\s+(an?\s+)?(order|trade|bet)/i, /\bexecute\s+(the\s+)?(trade|order|swap)/i,
   ],
 };
 
@@ -69,7 +69,7 @@ function stripNegated(text) { return String(text || '').replace(NEGATED_CLAUSE, 
 // classify(text) → { categories:[...], matched:[...], irreversible:bool }
 // Which irreversible classes does this text touch, and the literal substrings that tripped it.
 function classify(text) {
-  const t = String(text || '').toLowerCase();
+  const t = String(text || '');   // every signature regex carries /i — no pre-lowercasing needed
   const categories = [];
   const matched = [];
   for (const cat of Object.keys(CATEGORIES)) {

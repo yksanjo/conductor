@@ -4,6 +4,54 @@
 model-free gate stops the fleet before anything that deploys, sends, deletes, or spends — and
 hands that one call to you. You can look away _because_ it can't ship without you.**
 
+## The gate in 60 seconds
+
+The gate is the product; the cockpit below is optional. Install it as a Claude Code hook and
+every session on this machine gets a hard stop before the four things that can't be undone:
+
+```bash
+git clone https://github.com/yksanjo/conductor ~/conductor && cd ~/conductor && npm link
+conductor gate install        # adds one hook to ~/.claude/settings.json (backs it up first)
+```
+
+From then on, when an agent is about to **deploy, send, delete, or spend**, it stops and asks
+you — even in an auto-approve mode — and tells you why:
+
+```
+Conductor gate: irreversible (deploy, delete) — git push; git push --force/--delete. This one is your call.
+```
+
+| Class | Examples it stops |
+|---|---|
+| **deploy** | `git push`, `npm publish`, `vercel --prod`, `wrangler deploy`, `gh pr merge`, `terraform apply`, `kubectl apply` |
+| **send** | `curl` with a request body, `gh pr create` / `gh issue comment`, `scp` / `rsync` to a host, mail, MCP tools named `send_*` / `reply` / `post_*` |
+| **delete** | `rm -rf`, `git reset --hard`, `git clean -f`, `git restore`, `DROP TABLE` via a database CLI, `terraform destroy`, MCP `delete_*` / `trash_*` |
+| **spend** | `solana transfer`, `cast send`, `forge --broadcast`, live-mode Stripe writes, cloud commands that start billing |
+
+It reads the **parsed command**, not the words around it. A commit message that mentions
+`git push` passes; `cd app && git push`, `bash -c "npm publish"`, `ls | xargs rm -rf` and
+`ssh prod "rm -rf /srv"` do not. There is no model in it — [`gate.js`](gate.js) is a rule table
+you can read in one sitting.
+
+```bash
+conductor gate check 'git commit -m "x" && git push'   # would this be gated?  (exit 2 = yes)
+conductor gate log                                       # what was gated, and what you let run
+conductor gate uninstall                                 # one command out
+```
+
+**What it is not.** It only ever *adds* a stop; it never approves anything, so your normal
+permission rules still apply to everything else. It is a guardrail, not a sandbox: it cannot see
+inside a script file an agent writes and then runs, or a command assembled from variables. It
+covers Claude Code's `Bash` tool and MCP tools; edits to local files are treated as reversible.
+A malformed hook payload gets no verdict rather than a block, so a broken gate can't brick a
+session. The audit trail is a local file (`~/.conductor/gate.jsonl`), not tamper-proof.
+
+Two gates, one rule: `gate.js` checks the **action** an agent is about to take (the hook above);
+[`policy.js`](policy.js) checks the **reply** an orchestrator is about to send on your behalf
+(the autopilot below). Both stop on the same four classes.
+
+## The cockpit
+
 ![Conductor — run one command, see every Claude Code window grouped by status](docs/demo.gif)
 
 ![The Conductor cockpit — your live Claude Code windows grouped by status](docs/cockpit.png)
@@ -238,6 +286,66 @@ It runs `claude --resume <id> --fork-session` in the session's own project direc
 Forking means no collision with the still-open original — but you should close that tab and
 continue in the managed window.
 
+## 🪑 Copilot Seat — scoped remote co-working
+
+The cockpit above is for *you*, at your keyboard, seeing **every** window. A **Copilot Seat**
+is how you bring in a remote teammate (or their agent — a "copilot") to co-work **without**
+handing over the whole box. The rule is **deny-by-default**: a seat can see and act on **only**
+the windows you explicitly grant it. Everything else on your machine stays **invisible**
+(un-enumerable) and unreachable — a non-granted window returns `404`, never `403`, so a peer
+can't even learn it exists.
+
+Three properties make it safe to expose:
+
+- **Separate, low-power surface.** The seat is its own server (`seat-server.js`, default
+  `127.0.0.1:7593`) — *not* the full cockpit, which stays bound to localhost forever. The seat
+  has **no** launch / kill / broadcast / adopt verb; every read and write is forced through the
+  grant filter (`seat.js`), so a session you didn't grant has no code path to leak.
+- **Per-grant capability.** Each shared window is **view** (read the transcript) or
+  **collaborate** (also reply). Collaborate replies *still* pass the same irreversibility gate
+  (`policy.js`) — a remote copilot can never auto-approve **deploy / send / delete / spend**; it
+  bounces back to you.
+- **Audited.** Every grant, revoke, read, reply, gate-block, and access-miss is appended to
+  `~/.conductor/seat-audit.log`. The cockpit's 🪑 panel shows, at a glance, exactly what each
+  copilot can see and what it has done.
+
+**Transport.** The seat listens on loopback; you expose it through a tunnel *you* control — no
+open inbound port, no TLS to manage:
+
+```bash
+node ~/conductor/seat-server.js                 # 🪑 seat on 127.0.0.1:7593
+cloudflared tunnel --url http://127.0.0.1:7593  # …or: tailscale serve / funnel
+```
+
+**Host: mint a seat and grant windows** — from the cockpit (🪑 button, or 👥 on any card), or
+the MCP:
+
+```
+seat_create { "label": "alex" }                                  → one-time credential "<id>.<token>"
+seat_grant  { "seatId": "...", "session": "soag", "mode": "collaborate" }
+seat_status                                                       → who can see what + the audit
+seat_revoke { "seatId": "...", "session": "soag" }               → cut one grant (omit session = kill the seat)
+```
+
+Share the seat **URL** (your tunnel) and the **credential** with the copilot out of band — the
+credential is shown once (only its HMAC is stored).
+
+**Copilot: connect and co-work** — add the guest MCP and connect:
+
+```bash
+claude mcp add conductor-seat --scope user -- node ~/conductor/seat-mcp.js
+```
+
+```
+seat_connect       { "url": "https://<your-tunnel>", "credential": "<id>.<token>" }
+seat_list_sessions                       → only the windows the host shared
+seat_read          { "session": "soag" }
+seat_reply         { "session": "soag", "text": "continue" }   → gated; deploy/send/delete/spend bounce to the host
+```
+
+A fresh seat sees **nothing** until you grant it. Revoke is instant. Deleting
+`~/.conductor/seat-secret` is the panic lever: it invalidates **every** credential at once.
+
 ## Honest limits (v1)
 
 - **Control is managed-only.** Conductor can reply to windows you launched via
@@ -260,6 +368,13 @@ continue in the managed window.
   The header stops hostile *webpages*, not local processes — anything already running code
   on your machine can call the API, same as it could call `tmux` directly. Run the cockpit
   for yourself, not as a service.
+- **The Copilot Seat is the one surface meant to be reachable remotely** — and it's scoped
+  to exactly that. It is deny-by-default and exposes no host-only verb, but two honest caveats:
+  a *collaborate* reply to a read-only window forks it into tmux on **your** box (the same
+  adopt-then-deliver the local cockpit uses — within the grant you gave), and the
+  irreversibility gate reads **intent** from text; it's a strong guardrail, not a sandbox.
+  Grant `view` unless a copilot genuinely needs to act, expose only through a tunnel you
+  control, and watch the 🪑 audit.
 
 ## The abstraction
 
@@ -302,6 +417,7 @@ The **engine** (`engine.js`) is domain-blind: `loadAdapter(name)` resolves `adap
 | `mev-searcher` | `~/.fleet/searchers/*/events.jsonl` event logs | fresh heartbeat/opportunity (feed alive) | append commands to `control.jsonl` |
 | `validator-fleet` | the **chain** (`getVoteAccounts`/`getEpochInfo`/… per `rpcUrl`) | currently in the cluster vote set | opt-in, gated: control file or SSH exec |
 | `sales` | `~/.fleet/sales/*/events.jsonl` event logs | fresh heartbeat/work (process alive) | `pause`/`resume`/`set-param`/`kill` (kill confirm-gated, never broadcast) |
+| `robot-cpg` (demo) | `~/.fleet/robots/*/events.jsonl` limb-controller telemetry | reported within 10 s | typed `set-gait` (range-checked), `halt` (broadcastable), `resume` (confirm-gated, never broadcast) |
 
 ```bash
 conductor                          # claude-code (default)
@@ -408,6 +524,24 @@ only ever **pause** the whole office. Any process that writes the trail shape
 drives it — emit one `heartbeat` per tick, a `send`/`spend`/`work` record per
 action, and an `exception` (with `blocked` or `halted`) or `gate` whenever a
 guardrail fires.
+
+### The robot-cpg adapter (a demo, not a product)
+
+`--adapter robot-cpg` supervises a simulated 33-joint humanoid: one phase oscillator per joint,
+grouped into 8 limb controllers, one row per limb. It exists to show the same supervisory shape
+on a body instead of a fleet — brain → limb controller → joint oscillator — and where the line
+sits: Conductor sends slow commands (gait frequency, amplitude, halt) about once a second and is
+never inside the real-time loop; the controller clamps commands and e-stops an overheating limb
+on its own.
+
+```bash
+node tools/fakerobot.js atlas --run     # the body: 33 coupled oscillators, live
+node tools/robotbrain.js                # a rule-based brain: slows on saturation, halts on fault
+conductor up --adapter robot-cpg        # watch it
+```
+
+The torque, heat and tracking numbers are a crude load model, not physics — it proves the
+plumbing, it does not validate a gait.
 
 ## Writing a new adapter
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.0
+
+The gate is now the product: install it alone as a Claude Code hook, no cockpit required.
+
+- **`conductor gate` — the action gate, installable on its own.** A Claude Code `PreToolUse`
+  hook (`gate.js`) that classifies the real tool call (parsed shell command, or MCP tool name)
+  into deploy / send / delete / spend and returns `ask`, so the human decides. Never returns
+  `allow`. `gate install | uninstall | snippet | check | log`; audit trail at
+  `~/.conductor/gate.jsonl`. 80 assertions in `gate.test.js`.
+- **Copilot Seat: scoped remote co-working.** `seat-server.js` (loopback `:7593`) is a separate,
+  deny-by-default surface you can hand a teammate through your own tunnel: it sees and acts on
+  only the sessions you granted (`seat.js`), replies still pass the irreversibility gate, and
+  every action lands in `~/.conductor/seat-audit.log`. `seat-mcp.js` exposes the same seat over
+  MCP. Window-driving helpers moved to `drive.js` so the local MCP and the seat share one path.
+- **Cockpit UI split out of `server.js` into `ui.html`.** An adapter that fails to load now
+  falls back to `claude-code` loudly (stderr + `/api/meta`) instead of silently.
+- **`robot-cpg` adapter (demo).** Supervises a simulated 33-DoF body (`tools/fakerobot.js`) with a
+  typed, range-checked control gate and a rule-based brain (`tools/robotbrain.js`).
+
 ## 0.7.2
 
 - **New `sales` adapter — supervise a fleet of governed sales agents.** Reads

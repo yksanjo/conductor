@@ -191,16 +191,10 @@ const control = {
   // Cockpit hint for the desk-wide band: which broadcast this fleet offers + whether it's dangerous.
   broadcastUi: { cmd: 'flatten', label: '🛑 Flatten all bots', danger: true },
   send(target, command) { return writeControl(target, command); },
+  // The desk-wide panic-flatten is allowed, but a destructive broadcast must carry the confirm
+  // token just like a single send — enforced inside ft.broadcast (one shared copy of the policy).
   broadcast(command = {}) {
-    // The desk-wide panic-flatten is allowed, but a destructive broadcast must carry the confirm
-    // token just like a single send — so a stray broadcast() can't flatten the whole desk ungated.
-    if (DESTRUCTIVE.has(command.cmd) && command.confirm !== command.cmd) {
-      return { ok: false, error: `"${command.cmd}" cannot be broadcast without a confirm token` };
-    }
-    const bots = listBots();
-    let sent = 0; const errors = [];
-    for (const b of bots) { const r = writeControl(b, command); if (r.ok) sent++; else errors.push(b); }
-    return { ok: true, sent, total: bots.length, errors };
+    return ft.broadcast(KIND, command, { caps: CAPS, destructive: DESTRUCTIVE });
   },
 };
 

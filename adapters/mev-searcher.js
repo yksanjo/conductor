@@ -197,14 +197,9 @@ const control = {
   // Cockpit hint for the desk-wide band: the gas-spike/reorg panic stop is a non-destructive pause.
   broadcastUi: { cmd: 'pause', label: '⏸ Pause all searchers', danger: false },
   send(target, command) { return writeControl(target, command); },
-  broadcast(command) {
-    if (DESTRUCTIVE.has((command || {}).cmd)) {
-      return { ok: false, error: `"${command.cmd}" cannot be broadcast — per-unit confirm required` };
-    }
-    const bots = listSearchers();
-    let sent = 0; const errors = [];
-    for (const b of bots) { const r = writeControl(b, command); if (r.ok) sent++; else errors.push(b); }
-    return { ok: true, sent, total: bots.length, errors };
+  // unwind can NEVER be broadcast (per-unit confirm only) — enforced inside ft.broadcast.
+  broadcast(command = {}) {
+    return ft.broadcast(KIND, command, { caps: CAPS, destructive: DESTRUCTIVE, noDestructiveBroadcast: true });
   },
 };
 

@@ -69,7 +69,7 @@ function notify(method, params) { srv.stdin.write(JSON.stringify({ jsonrpc: '2.0
 
   const list = await rpc('tools/list', {});
   const names = list.result.tools.map((t) => t.name);
-  ok('tools/list returns the 3 read tools', names.includes('list_sessions') && names.includes('summarize_session') && names.includes('whats_left'));
+  ok('tools/list returns the 5 read tools', ['list_sessions', 'summarize_session', 'whats_left', 'pending_questions', 'risk_snapshot'].every((n) => names.includes(n)));
   ok('tools/list returns the control/triage tools incl. auto_continue', ['pending_questions', 'reply_to_session', 'auto_continue', 'send_key', 'run_window'].every((n) => names.includes(n)));
   ok('tools have inputSchema', list.result.tools.every((t) => t.inputSchema && t.inputSchema.type === 'object'));
 
@@ -122,6 +122,26 @@ function notify(method, params) { srv.stdin.write(JSON.stringify({ jsonrpc: '2.0
   const acGatedData = JSON.parse(acGated.result.content[0].text);
   ok('auto_continue GATES an irreversible reply (not sent)', acGatedData.gated === true && acGatedData.sent === false && acGatedData.categories.includes('deploy'));
   ok('auto_continue returns the question + reason for the human', /irreversible/.test(acGatedData.reason) && acGatedData.proposedReply === 'deploy to prod now');
+
+  // Regression: the gate must classify the FULL last assistant message, not the 100-char
+  // display clip. A long message ending "…Deploy to prod now?" used to be invisible to
+  // classify() (the question arrived clipped), so "continue" sailed through ungated.
+  const longQ = 'I finished the release work. I ran the full suite, updated the changelog, bumped the version, '
+    + 'rebuilt the artifacts, and verified the staging environment renders correctly end to end. Deploy to prod now?';
+  ok('regression fixture question is longer than the display clip', longQ.length > 150);
+  const proj2 = path.join(root, '.claude', 'projects', '-Users-test-delta');
+  fs.mkdirSync(proj2, { recursive: true });
+  const sid2 = 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
+  fs.writeFileSync(path.join(proj2, sid2 + '.jsonl'),
+    [
+      { type: 'last-prompt', sessionId: sid2, lastPrompt: 'ship the release' },
+      { type: 'assistant', sessionId: sid2, cwd: '/Users/test/delta', gitBranch: 'main', timestamp: iso(2000), message: { content: [{ type: 'text', text: longQ }] } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const acLong = await rpc('tools/call', { name: 'auto_continue', arguments: { session: 'Delta', text: 'continue' } });
+  const acLongData = JSON.parse(acLong.result.content[0].text);
+  ok('auto_continue GATES a >150-char question ending in "Deploy to prod now?"', acLongData.gated === true && acLongData.sent === false && acLongData.categories.includes('deploy'));
+  ok('  …and returns the full question (not the 100-char clip)', acLongData.question.length > 150 && /Deploy to prod now\?/.test(acLongData.question));
+  fs.rmSync(path.join(proj2, sid2 + '.jsonl'));
 
   const acNo = await rpc('tools/call', { name: 'auto_continue', arguments: { session: 'does-not-exist' } });
   const acNoData = JSON.parse(acNo.result.content[0].text);
