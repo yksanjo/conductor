@@ -20,11 +20,26 @@ read
   conductor up [opts]        launch the web cockpit  (--adapter NAME, --port N, --no-open)
   conductor mcp              run the MCP server (stdio)
 
+the gate (a Claude Code hook — stops deploy / send / delete / spend and asks you)
+  conductor gate install     add the hook to ~/.claude/settings.json (backs it up first)
+  conductor gate uninstall   remove it            conductor gate snippet   print it instead
+  conductor gate check <cmd> would this shell command be gated?
+  conductor gate log         the audit trail: what was gated, and what you let run
+
+copilot seats (scoped remote co-working — deny-by-default)
+  conductor seat             run the Copilot Seat server (:7593, loopback) — the ONLY surface a
+                             remote teammate can reach; expose it via a tunnel you control.
+                             mint seats + grant windows from the cockpit (🪑) or MCP (seat_create).
+  conductor seat-mcp         run the copilot's side (stdio) — connect to a host's seat with the
+                             credential they shared, then see ONLY the windows they granted.
+
 adapters (--adapter NAME, default claude-code)
   claude-code              your live Claude Code windows (tmux control plane)
   fleet                    a trading-bot fleet at ~/.fleet/bots/*/events.jsonl
   mev-searcher             a MEV searcher fleet (read-only liveness/pnl trails)
   validator-fleet          Solana validators by vote liveness (read-only)
+  sales                    a sales-agent fleet at ~/.fleet/sales/*/events.jsonl (governed; pause/kill)
+  robot-cpg                a robot's limb controllers at ~/.fleet/robots/*/events.jsonl (typed gait gate; halt)
 
 control (tmux-managed windows)
   conductor run <label> [-- claude args]   launch a managed window in tmux
@@ -108,7 +123,7 @@ async function manageCmd() {
   if (cmd === 'stop') {
     if (!rest[0]) { console.error('usage: conductor stop <label>'); process.exit(1); }
     const res = m.stop(rest[0]);
-    console.log(res.ok ? `stopped ${res.label}` : `conductor: could not stop ${res.label}`);
+    console.log(res.ok ? `stopped ${res.label}` : `conductor: could not stop ${res.label} — ${res.error}`);
     return;
   }
 }
@@ -123,8 +138,14 @@ if (['help', '-h', '--help'].includes(cmd)) {
   run('scan.js', rest);
 } else if (['up', 'cockpit', 'serve', 'web'].includes(cmd)) {
   run('server.js', rest);
+} else if (cmd === 'gate') {
+  run('gate.js', rest);
 } else if (cmd === 'mcp') {
   run('mcp.js', rest);
+} else if (['seat', 'seat-server'].includes(cmd)) {
+  run('seat-server.js', rest);
+} else if (cmd === 'seat-mcp') {
+  run('seat-mcp.js', rest);
 } else {
   console.error(`conductor: unknown command "${cmd}"\n`);
   console.log(HELP);

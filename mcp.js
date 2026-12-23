@@ -32,6 +32,10 @@ const engine = require('./engine');
 const manage = require('./manage');
 const pkg = require('./package.json');
 const policy = require('./policy');
+const seat = require('./seat');
+// Shared window-driving helpers (findSession / lastAssistantText / replyToSession) live in
+// drive.js so the local MCP and the remote Copilot Seat drive windows through one code path.
+const { findSession, lastAssistantText, replyToSession } = require('./drive');
 
 const PROTOCOL_VERSION = '2024-11-05';
 const SERVER_INFO = { name: 'conductor', version: pkg.version };   // kept in sync with package.json
@@ -41,55 +45,6 @@ const SERVER_INFO = { name: 'conductor', version: pkg.version };   // kept in sy
 async function collectFor(adapterName, opts) {
   if (!adapterName || adapterName === 'claude-code') return collectSessions(opts);
   return engine.collect(engine.loadAdapter(adapterName), opts);
-}
-
-// Find one session row by sessionId, 8-char shortId, or friendly label (case-insensitive).
-async function findSession(ref, minutes = 4320) {
-  const key = String(ref || '').toLowerCase();
-  const rows = await collectSessions({ minutes, all: false });
-  return rows.find((r) =>
-    r.sessionId.toLowerCase() === key ||
-    r.shortId.toLowerCase() === key ||
-    (r.label || '').toLowerCase() === key ||
-    (r.mlabel || '').toLowerCase() === key);
-}
-
-// The "question" a window is blocked on = its last assistant TEXT (the thing it's waiting on
-// you for). Falls back to its last action if it ended on a tool call.
-function lastAssistantText(s) {
-  for (let i = (s.recent || []).length - 1; i >= 0; i--) {
-    const r = s.recent[i];
-    if (r.actor === 'assistant' && r.kind === 'text') return r.summary;
-  }
-  return s.lastAction;
-}
-
-// Deliver a reply to a window: if it's already managed, send straight to its tmux window;
-// otherwise adopt it (fork into tmux) and drive it from boot to ready, then deliver. Mirrors
-// the cockpit's /api/adopt-say so the MCP and the UI behave identically.
-async function replyToSession(ref, text) {
-  if (!manage.hasTmux()) return { ok: false, error: 'tmux is not installed (brew install tmux).' };
-  const managedBySession = manage.managedBySession();
-  const s = await findSession(ref);
-  // Already managed (by sessionId, adoptedFrom, or label)?
-  const existing = (s && managedBySession[s.sessionId])
-    || manage.listManaged().find((w) => w.label === manage.sanitize(ref));
-  if (existing) {
-    const r = manage.deliver(existing.label, text);   // gated + confirmed; reports if it wasn't ready
-    if (r.ok) return { ok: true, label: existing.label, adopted: false, status: r.status };
-    if (r.status === 'skipped') return { ok: false, label: existing.label, error: `window "${existing.label}" isn't at a ready prompt (${r.stage}) — nothing was sent; open it and clear the ${r.stage} prompt, then retry.` };
-    return r;
-  }
-  if (!s) return { ok: false, error: `no session matched "${ref}" — try list_sessions or widen the time window.` };
-  const label = manage.uniqueLabel(s.label || s.shortId, s.sessionId);
-  const r = manage.adopt(label, s.sessionId, s.cwd, { capture: false });
-  if (r.ok) {
-    manage.deliverAdopted(label, text);   // accept trust/resume prompts, then deliver once ready
-    return { ok: true, label, adopted: true, note: 'adopted into tmux; the reply lands once the fork is ready (~a few s).' };
-  }
-  // adopt failed (usually a managed copy already exists) → try sending to that label
-  const sr = manage.say(label, text);
-  return sr.ok ? { ok: true, label, adopted: false } : { ok: false, error: r.error || sr.error };
 }
 
 const TOOLS = [
@@ -131,7 +86,7 @@ const TOOLS = [
   },
   {
     name: 'risk_snapshot',
-    description: 'Fleet risk view: total session PnL, the worst drawdowns, and any WEDGED units (an order/signal stuck with no fill) across a trading-bot fleet. Defaults to adapter "fleet". The supervise-by-exception feed for a desk — read-only.',
+    description: 'Fleet risk view: total session PnL, the worst drawdowns, and any WEDGED units (an order/signal stuck with no fill) across a trading-bot fleet. Works ONLY with the "fleet" adapter (the default here) — other adapters don\'t expose PnL fields. The supervise-by-exception feed for a desk — read-only.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -199,6 +154,47 @@ const TOOLS = [
       required: ['label'],
     },
   },
+  {
+    name: 'seat_create',
+    description: 'HOST action. Mint a Copilot Seat — a scoped, deny-by-default credential you hand to a remote teammate (a "copilot") so they can co-work on SPECIFIC windows you grant, and nothing else. Returns a one-time credential ("<id>.<token>") shown ONCE: share it + your seat-server URL (default http://127.0.0.1:7593, exposed via a tunnel you control) with the copilot out of band. The copilot connects with seat_connect (conductor-seat MCP). A fresh seat sees NOTHING until you seat_grant sessions to it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        label: { type: 'string', description: 'A friendly name for the copilot/teammate (e.g. "alex", "review-bot").' },
+      },
+      required: ['label'],
+    },
+  },
+  {
+    name: 'seat_grant',
+    description: 'HOST action. Expose ONE window to a seat. mode "view" = the copilot can read that window\'s transcript; mode "collaborate" = it can also reply (every reply still passes the irreversibility gate — deploy/send/delete/spend are refused to remote copilots). This is the ONLY way a session becomes visible to a seat; ungranted windows stay invisible and unreachable. Identify the window by sessionId, shortId, or label.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        seatId: { type: 'string', description: 'The seat id from seat_create (the part before the "." in the credential).' },
+        session: { type: 'string', description: 'sessionId, 8-char shortId, or friendly label of the window to share.' },
+        mode: { type: 'string', description: '"view" (read-only, default) or "collaborate" (read + gated reply).' },
+      },
+      required: ['seatId', 'session'],
+    },
+  },
+  {
+    name: 'seat_revoke',
+    description: 'HOST action. Cut access. With `session`, removes just that grant (the window goes invisible to the seat again). Without `session`, revokes the ENTIRE seat — its credential stops working immediately. Reversing exposure is always safe and instant.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        seatId: { type: 'string', description: 'The seat id to revoke from.' },
+        session: { type: 'string', description: 'Optional: sessionId/shortId/label of the single grant to remove. Omit to kill the whole seat.' },
+      },
+      required: ['seatId'],
+    },
+  },
+  {
+    name: 'seat_status',
+    description: 'HOST action, read-only. The trust audit: every seat, exactly which windows each one can see (and at what mode), when it was last active, plus the recent activity log (reads, replies, blocked-by-gate, and access misses). Use this to see at a glance what your copilots have access to and what they have done.',
+    inputSchema: { type: 'object', properties: {} },
+  },
 ];
 
 function textResult(obj) {
@@ -264,6 +260,11 @@ async function callTool(name, args) {
   }
   if (name === 'risk_snapshot') {
     const adapterName = args.adapter || 'fleet';
+    // Fleet-only: the sums below read fleet row fields (sessionPnl / drawdownPct / venue).
+    // Any other adapter would come back as confidently-wrong zeros — refuse instead.
+    if (adapterName !== 'fleet') {
+      return textResult({ ok: false, error: `risk_snapshot reads the trading-bot fleet only (adapter "fleet") — "${adapterName}" doesn't expose sessionPnl/drawdown fields. Use list_sessions/whats_left for it.` });
+    }
     const rows = await collectFor(adapterName, { minutes: args.minutes || 1440, all: false });
     const num = (n) => (typeof n === 'number' ? n : 0);
     const totalPnl = rows.reduce((a, s) => a + num(s.sessionPnl), 0);
@@ -341,6 +342,42 @@ async function callTool(name, args) {
     return textResult(r.ok
       ? { ok: true, label: r.label, cwd, prompt: args.prompt || null, note: 'launched; drive it with reply_to_session / send_key.' }
       : r);
+  }
+  if (name === 'seat_create') {
+    if (!args.label) throw new Error('label is required');
+    const r = seat.createSeat(args.label);
+    return textResult({
+      ok: true, seatId: r.id, label: r.label, credential: r.credential,
+      note: 'SHOWN ONCE. Share your seat-server URL (default http://127.0.0.1:7593 — expose it via a tunnel you control) AND this credential with the copilot, out of band. They run seat_connect{url, credential}. This seat sees NOTHING until you seat_grant windows to it.',
+    });
+  }
+  if (name === 'seat_grant') {
+    if (!args.seatId || !args.session) throw new Error('seatId and session are required');
+    const mode = args.mode === 'collaborate' ? 'collaborate' : 'view';
+    const s = await findSession(args.session);
+    if (!s) return textResult({ ok: false, error: `no session matched "${args.session}" — try list_sessions.` });
+    const r = seat.grant(args.seatId, s.sessionId, mode);
+    return textResult({ ...r, session: s.label, sessionId: s.sessionId });
+  }
+  if (name === 'seat_revoke') {
+    if (!args.seatId) throw new Error('seatId is required');
+    if (args.session) {
+      const s = await findSession(args.session);
+      const sid = s ? s.sessionId : args.session;   // fall back to raw ref if the window is gone
+      return textResult(seat.revoke(args.seatId, sid));
+    }
+    return textResult(seat.revokeSeat(args.seatId));
+  }
+  if (name === 'seat_status') {
+    const seats = seat.listSeats();
+    let labelBySid = {};
+    try { for (const r of await collectSessions({ minutes: 4320, all: false })) labelBySid[r.sessionId] = r.label; }
+    catch { /* a session may be gone; fall back to the raw id below */ }
+    for (const st of seats) for (const g of st.grants) g.session = labelBySid[g.sessionId] || g.sessionId;
+    return textResult({
+      note: 'Each seat lists the windows it can see (mode view = read, collaborate = read + gated reply). recentActivity is the append-only audit trail.',
+      count: seats.length, seats, recentActivity: seat.readAudit(20),
+    });
   }
   throw new Error(`unknown tool: ${name}`);
 }

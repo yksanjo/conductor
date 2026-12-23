@@ -78,9 +78,14 @@ function summarizeUser(r) {
   return null;
 }
 
+// Assistant text keeps TWO clips: `summary` (100 chars, for display) and `text` (4000 chars).
+// The irreversibility gate classifies the window's pending question = its last assistant text;
+// gating on the 100-char display clip let a long message ending "…Deploy to prod now?" slip
+// past unclassified. 4000 chars covers real messages without unbounding the per-session ring.
+const FULL_TEXT_CAP = 4000;
 function summarizeAssistant(r) {
   const c = r.message && r.message.content;
-  if (typeof c === 'string') return { kind: 'text', summary: clip(c, 100) };
+  if (typeof c === 'string') return { kind: 'text', summary: clip(c, 100), text: clip(c, FULL_TEXT_CAP) };
   if (Array.isArray(c)) {
     const tool = c.find((x) => x && x.type === 'tool_use');
     if (tool) {
@@ -93,7 +98,7 @@ function summarizeAssistant(r) {
       return { kind: 'tool_use', summary: hint ? `${tool.name}: ${hint}` : tool.name };
     }
     const txt = c.find((x) => x && x.type === 'text');
-    if (txt) return { kind: 'text', summary: clip(txt.text, 100) };
+    if (txt) return { kind: 'text', summary: clip(txt.text, 100), text: clip(txt.text, FULL_TEXT_CAP) };
     if (c.some((x) => x && x.type === 'thinking')) return { kind: 'thinking', summary: '(thinking)' };
   }
   return null;
@@ -141,7 +146,7 @@ function readSession(file) {
         }
         case 'assistant': {
           const item = summarizeAssistant(r);
-          if (item) pushRecent(s, { role: 'assistant', ts, kind: item.kind, summary: item.summary });
+          if (item) pushRecent(s, { role: 'assistant', ts, kind: item.kind, summary: item.summary, text: item.text });
           return;
         }
         default: return;
@@ -207,7 +212,8 @@ function listOpenWindows() {
     }
   }
   for (const [cwd, k] of cwdCounts) {
-    const dir = path.join(PROJECTS_DIR, cwd.replace(/\//g, '-'));
+    // Same transform as manage.js folderFor(): Claude replaces every non-alphanumeric, not just '/'.
+    const dir = path.join(PROJECTS_DIR, cwd.replace(/[^A-Za-z0-9]/g, '-'));
     let names;
     try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); }
     catch { continue; }
@@ -262,7 +268,7 @@ async function parse(file) {
     title: s.aiTitle || null,                       // plain-language "what this window is about"
     intent: s.lastPrompt || s.lastUserText || null, // its goal / mandate
     context: [place, s.gitBranch].filter(Boolean),  // chips for generic surfaces
-    recent: s.recent.slice(-12).map((e) => ({ actor: e.role, kind: e.kind, summary: e.summary, ts: e.ts })),
+    recent: s.recent.slice(-12).map((e) => ({ actor: e.role, kind: e.kind, summary: e.summary, text: e.text, ts: e.ts })),
     lastAction: lastActionOf(s),
     lastActivityTs: s.lastActivityTs,
     statusInputs: { lastActivityTs: s.lastActivityTs },
@@ -308,5 +314,5 @@ const control = {
 module.exports = {
   discover, liveness, parse, status, project, statuses, control,
   // exported for the surfaces / back-compat
-  labelFor, statuses_: statuses, PROJECTS_DIR, LABELS_FILE,
+  labelFor, PROJECTS_DIR, LABELS_FILE,
 };

@@ -202,7 +202,9 @@ async function parse(handle, opts = {}) {
     context,
     recent: recent.slice(-RING),
     lastAction,
-    lastActivityTs: lastVote != null ? now : (acct ? now : now - 60000),
+    // A validator we can't see in the vote set has UNKNOWN age — report 0 (renders "unknown"
+    // via relTime), never a fabricated "1m ago".
+    lastActivityTs: (lastVote != null || acct) ? now : 0,
     statusInputs: { delinquent, behind, highSkip, lowBalance, versionDrift, unreachable, voting, slotsBehind, skipRate },
     // --- passthrough ---
     cluster: cfg.cluster || null, votePubkey: cfg.votePubkey, identityPubkey: cfg.identityPubkey,
@@ -251,10 +253,14 @@ function controlFileWrite(name, rec) {
 }
 
 function controlSshExec(cfg, rec) {
-  // Arg-structured exec — the command + its JSON args are separate argv entries; no shell.
+  // ssh is argv-structured on OUR side, but it re-joins the remote argv into one string and
+  // hands it to the remote login shell — raw JSON would have its quotes eaten there. So the
+  // payload travels base64-encoded (shell-inert charset); conductor-validator-ctl receives
+  // `<cmd> <base64(JSON)>` and decodes it.
   const { execFileSync } = require('child_process');
+  const payload = Buffer.from(JSON.stringify(rec)).toString('base64');
   try {
-    execFileSync('ssh', [String(cfg.host), '--', 'conductor-validator-ctl', rec.cmd, JSON.stringify(rec)], { timeout: 15000, stdio: 'ignore' });
+    execFileSync('ssh', [String(cfg.host), '--', 'conductor-validator-ctl', rec.cmd, payload], { timeout: 15000, stdio: 'ignore' });
     return { ok: true, validator: cfg.name, channel: 'ssh', command: rec };
   } catch (e) { return { ok: false, error: `ssh exec failed: ${e.message}` }; }
 }

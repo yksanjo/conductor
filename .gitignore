@@ -3,3 +3,9 @@ node_modules/
 .DS_Store
 .gstack/
 *.local.md
+
+# local only: positioning notes, monetization drafts, Cloudflare cache, author mapping
+marketing/
+docs/MONETIZE.md
+.wrangler/
+.mailmap

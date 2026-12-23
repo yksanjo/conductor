@@ -1,6 +1,6 @@
 {
   "name": "@yksanjo/conductor",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "publishConfig": {
     "access": "public"
   },
@@ -8,33 +8,44 @@
   "bin": {
     "conductor": "cli.js",
     "conductor-cockpit": "server.js",
-    "conductor-mcp": "mcp.js"
+    "conductor-mcp": "mcp.js",
+    "conductor-seat": "seat-server.js",
+    "conductor-seat-mcp": "seat-mcp.js"
   },
   "scripts": {
     "start": "node scan.js",
     "serve": "node server.js",
     "mcp": "node mcp.js",
-    "test": "node test.js && node policy.test.js && node fleet.test.js && node adapters/mev-searcher.test.js && node adapters/validator-fleet.test.js && node mcp.test.js && node manage.test.js && node server.test.js && node server.fleet.test.js"
+    "seat": "node seat-server.js",
+    "seat-mcp": "node seat-mcp.js",
+    "test": "node test.js && node policy.test.js && node gate.test.js && node fleet.test.js && node adapters/mev-searcher.test.js && node adapters/validator-fleet.test.js && node adapters/sales.test.js && node adapters/robot-cpg.test.js && node mcp.test.js && node manage.test.js && node server.test.js && node server.fleet.test.js && node seat.test.js && node seat.e2e.test.js"
   },
   "files": [
     "cli.js",
     "scan.js",
     "server.js",
+    "ui.html",
     "mcp.js",
+    "seat.js",
+    "drive.js",
+    "seat-server.js",
+    "seat-mcp.js",
     "engine.js",
     "lib.js",
     "manage.js",
     "policy.js",
+    "gate.js",
     "util.js",
     "adapters/claude-code.js",
     "adapters/fleet.js",
     "adapters/mev-searcher.js",
     "adapters/validator-fleet.js",
+    "adapters/sales.js",
+    "adapters/robot-cpg.js",
     "adapters/_filetrail.js",
     "skill/SKILL.md",
     "docs/cockpit.png",
     "docs/spec.png",
-    "docs/conductor-gate-meme.png",
     "docs/orchestrator-prompt.md",
     "docs/manual.html",
     "docs/manual.pdf",

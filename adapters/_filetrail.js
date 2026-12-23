@@ -143,7 +143,20 @@ function writeControl(kind, name, command = {}, opts = {}) {
   } catch (e) { return { ok: false, error: e.message }; }
 }
 
-function broadcast(kind, command, opts = {}) {
+// Desk-wide broadcast. Destructive commands are gated up front (one clear refusal, not N
+// per-unit failures): with opts.noDestructiveBroadcast they can NEVER be broadcast (mev's
+// unwind — per-unit confirm only); otherwise they must carry the confirm token (fleet's
+// panic-flatten). Both adapters route here so the policy can't drift between copies again.
+function broadcast(kind, command = {}, opts = {}) {
+  const destructive = opts.destructive instanceof Set ? opts.destructive : new Set(opts.destructive || []);
+  if (destructive.has(command.cmd)) {
+    if (opts.noDestructiveBroadcast) {
+      return { ok: false, error: `"${command.cmd}" cannot be broadcast — per-unit confirm required` };
+    }
+    if (command.confirm !== command.cmd) {
+      return { ok: false, error: `"${command.cmd}" cannot be broadcast without a confirm token` };
+    }
+  }
   const units = listUnits(kind);
   let sent = 0; const errors = [];
   for (const u of units) { const r = writeControl(kind, u, command, opts); if (r.ok) sent++; else errors.push(u); }
