@@ -4,8 +4,8 @@ Self-contained static landing page (one `index.html`, inline CSS, zero build, ze
 dependencies, no images — the cockpit is rendered in CSS).
 
 Modeled on the bicameral-ai.com structure: light editorial shell → live cockpit mock
-→ stats → the problem → the irreversibility gate → three surfaces → adapter table
-→ Codex support → unified memory MCP → local-first security → get-started → FAQ.
+→ stats → the problem → the gate → cockpit, MCP and hook → adapter table
+→ local-first security → install the gate → FAQ. Gate-first, per the 2026-11-14 narrowing.
 
 ## Preview locally
 

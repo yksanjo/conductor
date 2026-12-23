@@ -103,11 +103,9 @@ Claude Code is one adapter; a [trading-bot fleet](#the-fleet-adapter),
 [Solana validators](#the-validator-fleet-adapter) are others — see
 [The abstraction](#the-abstraction).
 
-Conductor watches windows you already opened. Its sibling
-[**Conductor V2**](https://github.com/yksanjo/conductor2) flips the order: design the fleet
-first (topology + preset + mission), press FIRE, and steer the swarm from V2's bundled board.
-V2 is self-contained on its own tmux/registry namespace — fleets you *fire* live there; V1
-stays the watcher for windows you open by hand.
+Conductor watches windows you already opened. An earlier sibling, Conductor V2, launched
+swarms from a formation instead; it is [archived](https://github.com/yksanjo/conductor2) now
+that Conductor is focused on the gate.
 
 ## How it works
 
